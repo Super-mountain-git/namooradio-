@@ -344,7 +344,7 @@ const S = {
   reqTab:'company', reqFilter:'all', q:'', chkTab:'요청', rr:'month', rg:'all',
   rc:{}, memo:'', calMonth:null, calSel:null, pendingGo:null, syncState: API_URL?'ready':'demo', lastSync:null,
 };
-function normData(){ const d=S.data; d.stock ||= {}; d.requests ||= []; d.subs ||= DEFAULT_SUBS; d.sublog ||= []; d.ledger ||= []; d.prices ||= {}; d.settings ||= {}; }
+function normData(){ const d=S.data; (d.requests||[]).forEach(r=>{ if(r.status==='출고중') r.status='준비 중'; }); d.stock ||= {}; d.requests ||= []; d.subs ||= DEFAULT_SUBS; d.sublog ||= []; d.ledger ||= []; d.prices ||= {}; d.settings ||= {}; }
 normData();
 function save(){ store.set('data',S.data); store.set('drafts',S.drafts); store.set('dismissed',S.dismissed); store.set('scope',S.scope); }
 
@@ -366,7 +366,7 @@ const byAtDesc = (a,b) => new Date(b.at)-new Date(a.at);
 const scoped = () => S.data.requests.filter(r=>S.scope==='total'||r.client===S.scope);
 const chk = on => `<span class="chk ${on?'on':''}">${ICON.tick}</span>`;
 const clover = on => `<span class="clover ${on?'on':''}">${ICON.tick}</span>`;
-const statusBadge = s => s==='완료'?'<span class="badge b-green">완료</span>':s==='출고중'?'<span class="badge b-blue">출고중</span>':'<span class="badge b-orange">요청</span>';
+const statusBadge = s => s==='완료'?'<span class="badge b-green">완료</span>':s==='준비 중'?'<span class="badge b-blue">준비 중</span>':'<span class="badge b-orange">요청</span>';
 const reqTitle = r => r.lines.length ? `${r.lines[0].name}${r.lines.length>1?` 외 ${r.lines.length-1}개`:''}` : '품목 없음';
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 
@@ -418,7 +418,7 @@ async function pull(){
     if(S.queue.length) return;
     const before = new Set(S.data.requests.map(r=>r.id));
     S.data = {stock:j.stock||{}, requests:j.requests||[], subs:j.subs||[], sublog:j.sublog||[], ledger:j.ledger||[], prices:j.prices||{}, settings:j.settings||{}};
-    S.syncState='ok'; S.lastSync=new Date().toISOString(); save();
+    normData(); S.syncState='ok'; S.lastSync=new Date().toISOString(); save();
     if(!firstPull) detectNew(before);
     firstPull=false;
     softRender();
@@ -480,7 +480,7 @@ function vLocked(){
     <button class="btn" style="width:100%" data-act="login">로그인</button></div>
     <div class="grid2 mt12 ghost">
       <div class="tile"><div class="ic" style="background:var(--blue-bg)">${ICON.box}</div><div><b>재고 요청</b><small>품목 담고 요청하기</small></div></div>
-      <div class="tile"><div class="ic" style="background:var(--green-bg)">${ICON.clip}</div><div><b>재고 요청 확인</b><small>체크하고 출고하기</small></div></div>
+      <div class="tile"><div class="ic" style="background:var(--green-bg)">${ICON.clip}</div><div><b>재고 요청 확인</b><small>체크하고 준비하기</small></div></div>
     </div>
   </div>`;
 }
@@ -630,7 +630,7 @@ function vCheck(){
   const by=s=>reqs.filter(r=>r.status===s);
   const list=by(S.chkTab);
   return subhead('재고 요청 확인','home') + `<div class="wrap">
-    <div class="seg">${['요청','출고중','완료'].map(s=>`<button class="${S.chkTab===s?'on':''}" data-act="chkTab" data-v="${s}">${s} ${by(s).length}</button>`).join('')}</div>
+    <div class="seg">${['요청','준비 중','완료'].map(s=>`<button class="${S.chkTab===s?'on':''}" data-act="chkTab" data-v="${s}">${s} ${by(s).length}</button>`).join('')}</div>
     ${list.length?list.map(reqCard).join(''):`<div class="empty">${S.chkTab} 상태인 요청이 없어요</div>`}
   </div>`;
 }
@@ -639,7 +639,7 @@ function reqCard(r){
   return `<button class="req" data-act="openReq" data-id="${r.id}">
     <div class="h">${avatar(r.client)}<div class="meta"><b>${esc(short(r.client))}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div>
     <div class="t">${esc(reqTitle(r))}</div>
-    <div class="prog"><span>출고 확인</span><span>${k} / ${n}</span></div><div class="bar ${r.status==='완료'?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div>
+    <div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${r.status==='완료'?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div>
   </button>`;
 }
 function vDetail(){
@@ -654,13 +654,13 @@ function vDetail(){
     <div class="card" style="margin-top:4px">
       <div class="req" style="padding:0;margin:0"><div class="h">${avatar(r.client)}<div class="meta"><b>${esc(CL[r.client]?.name||r.client)}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div></div>
       ${r.memo?`<div class="memo">💬 ${esc(r.memo)}</div>`:''}
-      <div style="margin-top:16px"><div class="prog"><span>출고 확인</span><span>${k} / ${n}</span></div><div class="bar ${done?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div></div>
+      <div style="margin-top:16px"><div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${done?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div></div>
       ${r.status==='완료'?`<div class="kv" style="margin-top:8px"><span>완료</span><b>${esc(r.doneBy)} · ${r.doneAt?fmtDT(r.doneAt):''}</b></div>`:''}
     </div>
-    ${!done?'<p class="hint">재고를 확인하고 출고한 품목을 체크해 주세요.</p>':!isBoss()?'<p class="hint">체크된 품목은 본사에서 출고를 확인한 품목이에요.</p>':''}
+    ${!done?(r.status==='요청'?'<p class="hint">재고를 확인하고 준비한 품목을 체크해 주세요. 체크하면 <b>준비 중</b>으로 넘어가요.</p>':'<p class="hint">모두 준비되면 아래 <b>준비 완료</b>를 눌러 주세요. 완료로 넘어가요.</p>'):!isBoss()?'<p class="hint">체크된 품목은 본사에서 준비한 품목이에요.</p>':''}
     ${groups}
   </div>` + (!isBoss() ? '' : cta(done ? `<button class="btn gray" data-act="reopen">완료 취소</button>`
-    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button><button class="btn" data-act="completeReq" ${k?'':'disabled'}>요청 완료</button>`));
+    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button><button class="btn" data-act="completeReq" ${k?'':'disabled'}>준비 완료</button>`));
 }
 function curReq(){ return S.data.requests.find(x=>x.id===S.params.id); }
 function pushReqUpdate(r){
@@ -668,15 +668,15 @@ function pushReqUpdate(r){
   enqueue('updateRequest',{id:r.id, status:r.status, checks:r.lines.filter(l=>l.checked).map(l=>l.itemId), by:S.user.name, doneAt:r.doneAt,
     prices:Object.fromEntries(r.lines.filter(l=>l.price).map(l=>[l.itemId,l.price]))});
 }
-function setAutoStatus(r){ if(r.status==='완료') return; r.status = r.lines.some(l=>l.checked)?'출고중':'요청'; }
+function setAutoStatus(r){ if(r.status==='완료') return; r.status = r.lines.some(l=>l.checked)?'준비 중':'요청'; }
 function completeReq(){
   const r=curReq(); if(!r) return;
   const left=r.lines.filter(l=>!l.checked).length;
-  openModal({title: left?`체크 안 된 품목이 ${left}개 있어요`:'요청을 완료할까요?', desc: left?'체크한 품목만 출고된 것으로 남기고 완료할까요?':`${esc(short(r.client))} · ${r.lines.length}개 품목 출고를 마무리해요`, ok:'완료하기', onOk:()=>{
+  openModal({title: left?`체크 안 된 품목이 ${left}개 있어요`:'준비 완료할까요?', desc: left?'체크한 품목만 준비된 것으로 남기고 완료할까요?':`${esc(short(r.client))} · ${r.lines.length}개 품목 준비를 마치고 완료로 넘겨요`, ok:'완료하기', onOk:()=>{
     /* 완료 시점의 단가를 기록해 두면 나중에 단가가 바뀌어도 지난 장부가 그대로 남아요 */
     r.lines.forEach(l=>{ if(!l.checked || num(l.price)) return; const g=l.group||ITEM[l.itemId]?.group;
       l.price = g==='company' ? priceOf(r.client,l.itemId) : (r.client==='hufs' ? priceOf('default',l.itemId) : 0); });
-    r.status='완료'; r.doneBy=S.user.name; r.doneAt=new Date().toISOString(); pushReqUpdate(r); render(); toast('요청을 완료했어요');
+    r.status='완료'; r.doneBy=S.user.name; r.doneAt=new Date().toISOString(); pushReqUpdate(r); render(); toast('준비 완료 · 완료로 넘겼어요');
   }});
 }
 
@@ -1132,7 +1132,8 @@ const ACT = {
   submitReq,
   chkTab(t){ S.chkTab=t.dataset.v; render(); },
   openReq(t){ if(!t.dataset.id) return; closeSheet(); const from=['home','cal','check','ledger'].includes(S.view)?S.view:'check'; go('detail',{id:t.dataset.id, from}); },
-  toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; l.checked=!l.checked; setAutoStatus(r); pushReqUpdate(r); render(); },
+  toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; const before=r.status; l.checked=!l.checked; setAutoStatus(r); pushReqUpdate(r); render();
+    if(before!==r.status) toast(r.status==='준비 중'?'준비 중으로 넘어갔어요':'다시 요청으로 돌아갔어요'); },
   lineAll(){ const r=curReq(); const all=r.lines.every(l=>l.checked); r.lines.forEach(l=>l.checked=!all); setAutoStatus(r); pushReqUpdate(r); render(); },
   completeReq,
   reopen(){ const r=curReq(); r.status='요청'; r.doneBy=''; r.doneAt=''; setAutoStatus(r); pushReqUpdate(r); render(); toast('완료를 취소했어요'); },
