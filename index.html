@@ -144,6 +144,8 @@ select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .req .h{display:flex;align-items:center;gap:10px}
 .req .h .meta b{font-size:16px}
 .req .t{font-size:17px;font-weight:700;margin:12px 0 10px}
+.req{cursor:pointer}
+.btn.quick{width:100%;height:46px;font-size:15px;margin-top:14px;border-radius:13px}
 .bar{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--blue);border-radius:3px}
 .bar.green i{background:var(--green)}
@@ -636,11 +638,12 @@ function vCheck(){
 }
 function reqCard(r){
   const n=r.lines.length, k=r.lines.filter(l=>l.checked).length;
-  return `<button class="req" data-act="openReq" data-id="${r.id}">
+  return `<div class="req" role="button" tabindex="0" data-act="openReq" data-id="${r.id}">
     <div class="h">${avatar(r.client)}<div class="meta"><b>${esc(short(r.client))}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div>
     <div class="t">${esc(reqTitle(r))}</div>
     <div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${r.status==='완료'?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div>
-  </button>`;
+    ${r.status==='준비 중' && isBoss() ? `<button class="btn quick" data-act="quickDone" data-id="${r.id}">준비 완료</button>` : ''}
+  </div>`;
 }
 function vDetail(){
   const r=S.data.requests.find(x=>x.id===S.params.id);
@@ -676,8 +679,14 @@ function completeReq(){
     /* 완료 시점의 단가를 기록해 두면 나중에 단가가 바뀌어도 지난 장부가 그대로 남아요 */
     r.lines.forEach(l=>{ if(!l.checked || num(l.price)) return; const g=l.group||ITEM[l.itemId]?.group;
       l.price = g==='company' ? priceOf(r.client,l.itemId) : (r.client==='hufs' ? priceOf('default',l.itemId) : 0); });
-    r.status='완료'; r.doneBy=S.user.name; r.doneAt=new Date().toISOString(); pushReqUpdate(r); render(); toast('준비 완료 · 완료로 넘겼어요');
+    finishReq(r); render(); toast('준비 완료 · 완료로 넘겼어요');
   }});
+}
+/* 완료 처리 — 완료 시점의 단가를 기록해 두면 나중에 단가가 바뀌어도 지난 장부가 그대로 남아요 */
+function finishReq(r){
+  r.lines.forEach(l=>{ if(!l.checked || num(l.price)) return; const g=l.group||ITEM[l.itemId]?.group;
+    l.price = g==='company' ? priceOf(r.client,l.itemId) : (r.client==='hufs' ? priceOf('default',l.itemId) : 0); });
+  r.status='완료'; r.doneBy=S.user.name; r.doneAt=new Date().toISOString(); pushReqUpdate(r);
 }
 
 /* ---------- 정기구독 ----------
@@ -1133,7 +1142,10 @@ const ACT = {
   chkTab(t){ S.chkTab=t.dataset.v; render(); },
   openReq(t){ if(!t.dataset.id) return; closeSheet(); const from=['home','cal','check','ledger'].includes(S.view)?S.view:'check'; go('detail',{id:t.dataset.id, from}); },
   toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; const before=r.status; l.checked=!l.checked; setAutoStatus(r); pushReqUpdate(r); render();
-    if(before!==r.status) toast(r.status==='준비 중'?'준비 중으로 넘어갔어요':'다시 요청으로 돌아갔어요'); },
+    if(before==='요청' && r.status==='준비 중'){ S.chkTab='요청'; go('check'); toast(`${short(r.client)} 요청을 준비 중으로 넘겼어요`); }
+    else if(before!==r.status) toast('다시 요청으로 돌아갔어요'); },
+  quickDone(t){ const r=S.data.requests.find(x=>x.id===t.dataset.id); if(!r) return;
+    r.lines.forEach(l=>l.checked=true); finishReq(r); render(); toast(`${short(r.client)} 요청을 완료로 넘겼어요`); },
   lineAll(){ const r=curReq(); const all=r.lines.every(l=>l.checked); r.lines.forEach(l=>l.checked=!all); setAutoStatus(r); pushReqUpdate(r); render(); },
   completeReq,
   reopen(){ const r=curReq(); r.status='요청'; r.doneBy=''; r.doneAt=''; setAutoStatus(r); pushReqUpdate(r); render(); toast('완료를 취소했어요'); },
