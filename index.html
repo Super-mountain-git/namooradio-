@@ -130,6 +130,12 @@ select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .mini-step{display:flex;align-items:center;gap:2px;background:var(--bg);border-radius:12px;padding:3px}
 .mini-step button{width:32px;height:32px;border:0;background:#fff;border-radius:9px;font-size:18px;font-weight:600}
 .mini-step span{min-width:46px;text-align:center;font-weight:700;font-size:14px}
+.item .mini-step span{min-width:34px;font-size:16px}
+.item .meta b{white-space:normal;line-height:1.3}
+.item .mini-step button{width:38px;height:38px;font-size:20px}
+.item .mini-step button:disabled{opacity:.35}
+.item .mini-step.on{background:var(--blue-bg)}
+.item .mini-step.on span{color:var(--blue)}
 .lrow{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:12px 0;text-align:left;border-bottom:1px solid var(--bg)}
 .lrow:last-child{border-bottom:0}
 .lrow .q{font-size:16px;font-weight:800;white-space:nowrap}
@@ -251,6 +257,10 @@ const CATALOG = [
   ['c03','company','쿠키류','개','🍪'],
   ['c04','company','콜드브루','병','🫙'],
   ['c05','company','디카페인 콜드브루','병','🍶'],
+  /* 보랏빛보따리 전용 */
+  ['b01','company','원두 3kg','개','☕'],
+  ['b02','company','디카페인 원두 200g','개','🫘'],
+  ['c06','company','밀크티','병','🧋'],
   ['g01','general','우유','팩','🥛'],
   ['g02','general','아몬드브리즈','팩','🌰'],
   ['g03','general','오트','팩','🌾'],
@@ -289,6 +299,14 @@ const CATALOG = [
   ['g36','general','탄산수','병','🫧'],
 ].map(([id,group,name,unit,emoji])=>({id,group,name,unit,emoji}));
 
+/* 거래처별로 요청할 수 있는 품목 — 일반 구매품목은 한국외대점만 */
+const CLIENT_ITEMS = { bora: ['b01','b02','c04','c06'] };
+const ONLY_SPECIAL = new Set(['b01','b02','c06']);
+function itemsFor(c, group){
+  if(group==='general') return c==='hufs' ? CATALOG.filter(i=>i.group==='general') : [];
+  if(CLIENT_ITEMS[c]) return CLIENT_ITEMS[c].map(id=>ITEM[id]);
+  return CATALOG.filter(i=>i.group==='company' && !ONLY_SPECIAL.has(i.id));
+}
 const DEFAULT_SUBS = ['김봉철','김호','김현중','진북동씨','김푸른하늘','김성호'].map((n,i)=>({id:'S'+(i+1),name:n,day:null,memo:''}));
 const GL = {company:'컴퍼니 나무라듸오', general:'일반 구매품목'};
 const ITEM = Object.fromEntries(CATALOG.map(i=>[i.id,i]));
@@ -357,13 +375,10 @@ function shortage(c,id){ const s=stockOf(c,id); return (s.current!==null && s.cu
 function draftOf(c){ return S.drafts[c] ||= {}; }
 function dismissedOf(c){ return S.dismissed[c] ||= {}; }
 /* 안전 재고보다 부족한 품목은 자동으로 요청 리스트에 담기 */
+/* 안전 재고 자동 담기는 쓰지 않아요 — 대신 그 거래처가 요청할 수 없는 품목은 리스트에서 정리 */
 function autoFill(c){
-  const d=draftOf(c), dis=dismissedOf(c);
-  CATALOG.forEach(i=>{
-    const sh=shortage(c,i.id);
-    if(sh>0 && !d[i.id] && !dis[i.id]) d[i.id]={qty:sh,auto:true};
-    else if(d[i.id]?.auto){ if(sh===0) delete d[i.id]; else d[i.id].qty=sh; }
-  });
+  const d=draftOf(c), ok=new Set([...itemsFor(c,'company'),...itemsFor(c,'general')].map(i=>i.id));
+  Object.keys(d).forEach(id=>{ if(!ok.has(id)) delete d[id]; });
 }
 /* 본사는 모든 거래처, 매장은 자기 매장 요청만 */
 function visibleReqs(){ return S.user && S.user.org!=='company' ? S.data.requests.filter(r=>r.client===S.user.org) : S.data.requests; }
@@ -475,13 +490,8 @@ function vHome(){
   const c=S.scope, reqs=scoped();
   const pending=reqs.filter(r=>r.status!=='완료').length;
   let sub1;
-  if(c==='total'){
-    const n=CLIENTS.reduce((a,cl)=>a+CATALOG.filter(i=>shortage(cl.id,i.id)>0).length,0);
-    sub1 = `거래처를 골라 요청해요${n?`<br>전체 부족 <span class="em-red">${n}품목</span>`:''}`;
-  } else {
-    const shortN=CATALOG.filter(i=>shortage(c,i.id)>0).length, draftN=Object.keys(draftOf(c)).length;
-    sub1 = `${shortN?`부족 <span class="em-red">${shortN}품목</span>`:'부족한 품목 없음'}<br>담은 품목 ${draftN}개`;
-  }
+  if(c==='total') sub1 = '거래처를 골라 요청해요';
+  else { const draftN=Object.keys(draftOf(c)).length; sub1 = draftN?`담은 품목 <span class="em">${draftN}개</span>`:'품목을 골라 수량만 넣으면 돼요'; }
   const recent=reqs.slice().sort(byAtDesc).slice(0,4);
   return `<div class="wrap">
     <div class="grid2">
@@ -512,31 +522,29 @@ function syncLine(){
 
 /* ---------- 재고 요청 (A 사용자) ---------- */
 function vRequest(){
-  const c=S.scope, d=draftOf(c);
-  const items=CATALOG.filter(i=>i.group===S.reqTab);
-  const shortN=items.filter(i=>shortage(c,i.id)>0).length, inN=items.filter(i=>d[i.id]).length;
+  const c=S.scope, d=draftOf(c), hasGen=c==='hufs';
+  if(!hasGen) S.reqTab='company';
+  const items=itemsFor(c,S.reqTab), inN=items.filter(i=>d[i.id]).length;
   const total=Object.keys(d).length;
   const chip=(v,l,n)=>`<button class="chip ${S.reqFilter===v?'on':''}" data-act="reqFilter" data-v="${v}">${l} <i>${n}</i></button>`;
   return subhead('재고 요청','home') + `<div class="wrap">
-    <div class="seg"><button class="${S.reqTab==='company'?'on':''}" data-act="reqTab" data-v="company">컴퍼니 나무라듸오</button><button class="${S.reqTab==='general'?'on':''}" data-act="reqTab" data-v="general">일반 구매품목</button></div>
-    <p class="hint">${S.reqTab==='company'?'컴퍼니 나무라듸오에서 납품받는 품목이에요. 원두는 우선 사용량을 체크해 현재 재고로 입력해 주세요.':'품목을 눌러 현재 재고를 입력하면, 안전 재고보다 부족한 만큼 자동으로 요청 리스트에 담겨요.'}</p>
+    ${hasGen?`<div class="seg"><button class="${S.reqTab==='company'?'on':''}" data-act="reqTab" data-v="company">컴퍼니 나무라듸오</button><button class="${S.reqTab==='general'?'on':''}" data-act="reqTab" data-v="general">일반 구매품목</button></div>`:''}
+    <p class="hint">${S.reqTab==='company'?'컴퍼니 나무라듸오에서 납품받는 품목이에요.':'외대점에서 쓰는 일반 구매품목이에요.'} 필요한 만큼 + 버튼으로 수량을 넣어 주세요.</p>
     ${S.reqTab==='general'?`<div class="search"><input id="q" class="inp" placeholder="품목 검색" value="${esc(S.q)}" autocomplete="off"></div>`:''}
-    <div class="chips">${chip('all','전체',items.length)}${chip('short','부족',shortN)}${chip('in','담은 품목',inN)}</div>
+    <div class="chips">${chip('all','전체',items.length)}${chip('in','담은 품목',inN)}</div>
     <div id="itemList">${itemListHtml()}</div>
   </div>` + cta(`<button class="btn" data-act="goReview" ${total?'':'disabled'}>요청 리스트 확인${total?` <span class="cnt">${total}</span>`:''}</button>`);
 }
 function itemListHtml(){
   const c=S.scope, d=draftOf(c);
-  let items=CATALOG.filter(i=>i.group===S.reqTab);
-  if(S.reqFilter==='short') items=items.filter(i=>shortage(c,i.id)>0);
+  let items=itemsFor(c,S.reqTab);
   if(S.reqFilter==='in') items=items.filter(i=>d[i.id]);
   if(S.reqTab==='general' && S.q.trim()) items=items.filter(i=>i.name.replace(/\s/g,'').includes(S.q.replace(/\s/g,'')));
   if(!items.length) return '<div class="empty">해당하는 품목이 없어요</div>';
   return items.map(i=>{
-    const st=stockOf(c,i.id), sh=shortage(c,i.id), dr=d[i.id];
-    const badge = dr ? `<span class="badge b-blue">담음 ${dr.qty}${i.unit}</span>` : sh ? `<span class="badge b-red">부족 ${sh}</span>` : st.current==null ? `<span class="badge b-gray">미입력</span>` : `<span class="badge b-green">충분</span>`;
-    const sub = st.current==null ? `현재 재고 미입력${st.safety?` · 안전 ${st.safety}${i.unit}`:''}` : `현재 <em>${st.current}</em> / 안전 ${st.safety||0}${i.unit}`;
-    return `<button class="item" data-act="item" data-id="${i.id}"><div class="emo">${i.emoji}</div><div class="meta"><small>${GL[i.group]}</small><b>${esc(i.name)}</b><span class="sub">${sub}</span></div>${badge}</button>`;
+    const q=d[i.id]?.qty||0;
+    return `<div class="item"><div class="emo">${i.emoji}</div><div class="meta"><small>${GL[i.group]}</small><b>${esc(i.name)}</b><span class="sub">${q?`<em class="em">${q}${esc(i.unit)}</em> 담았어요`:`${esc(i.unit)} 단위로 요청해요`}</span></div>
+      <div class="mini-step ${q?'on':''}"><button data-act="qty" data-id="${i.id}" data-d="-1" ${q?'':'disabled'} aria-label="빼기">−</button><span>${q}</span><button data-act="qty" data-id="${i.id}" data-d="1" aria-label="더하기">+</button></div></div>`;
   }).join('');
 }
 function stepper(label,id,val,unit,help){
@@ -583,7 +591,7 @@ function vReview(){
     const gi=ids.filter(id=>ITEM[id].group===g); if(!gi.length) return '';
     return `<div class="card"><h2>${GL[g]} <span class="muted">${gi.length}</span></h2>${gi.map(id=>{
       const it=ITEM[id], x=d[id];
-      return `<div class="rrow"><button class="chkbtn" data-act="rc" data-id="${id}" aria-label="확인">${chk(S.rc[id])}</button><div class="emo sm">${it.emoji}</div><div class="meta"><b>${esc(it.name)}</b><span class="sub">${x.auto?'안전 재고 부족분 · 자동':'직접 담음'}</span></div><div class="mini-step"><button data-act="rq" data-id="${id}" data-d="-1">−</button><span>${x.qty}${esc(it.unit)}</span><button data-act="rq" data-id="${id}" data-d="1">+</button></div></div>`;
+      return `<div class="rrow"><button class="chkbtn" data-act="rc" data-id="${id}" aria-label="확인">${chk(S.rc[id])}</button><div class="emo sm">${it.emoji}</div><div class="meta"><b>${esc(it.name)}</b><span class="sub">${GL[it.group]}</span></div><div class="mini-step"><button data-act="rq" data-id="${id}" data-d="-1">−</button><span>${x.qty}${esc(it.unit)}</span><button data-act="rq" data-id="${id}" data-d="1">+</button></div></div>`;
     }).join('')}</div>`;
   }).join('');
   return subhead('요청 리스트 확인','request') + `<div class="wrap">
@@ -954,7 +962,7 @@ function saveEntry(){
 function vPrices(){
   const c=S.scope, key=c==='total'?'default':c;
   const row=(i,k,ph)=>`<div class="rrow"><div class="emo sm">${i.emoji}</div><div class="meta"><b>${esc(i.name)}</b><span class="sub">${esc(i.unit)}당</span></div><div class="pin"><input class="inp sm money" data-price="${k}|${i.id}" inputmode="numeric" value="${fmtNum((S.data.prices[k]||{})[i.id])}" placeholder="${ph}"><span>원</span></div></div>`;
-  const comp=CATALOG.filter(i=>i.group==='company').map(i=>row(i,key,key==='default'?'0':(fmtNum(priceOf('default',i.id))||'0'))).join('');
+  const comp=(key==='default'?CATALOG.filter(i=>i.group==='company'):itemsFor(c,'company')).map(i=>row(i,key,key==='default'?'0':(fmtNum(priceOf('default',i.id))||'0'))).join('');
   const gen=CATALOG.filter(i=>i.group==='general').map(i=>row(i,'default','0')).join('');
   return subhead('단가 설정','ledger') + `<div class="wrap">
     <div class="notice">${c==='total'?'<b>기본 납품 단가</b><br>거래처마다 단가가 다르면 위 거래처 버튼으로 거래처를 바꿔서 따로 넣어 주세요.':`<b>${esc(CL[c].name)} 납품 단가</b><br>비워 두면 기본 단가(토탈에서 설정)가 쓰여요.`}</div>
@@ -1077,6 +1085,11 @@ const ACT = {
   reqTab(t){ S.reqTab=t.dataset.v; S.reqFilter='all'; render(); },
   reqFilter(t){ S.reqFilter=t.dataset.v; $('#itemList').innerHTML=itemListHtml(); document.querySelectorAll('.chip[data-act=reqFilter]').forEach(b=>b.classList.toggle('on',b.dataset.v===S.reqFilter)); },
   item(t){ openItem(t.dataset.id); },
+  qty(t){ const c=S.scope, id=t.dataset.id, d=draftOf(c); const q=Math.max(0,num((d[id]?.qty||0)+Number(t.dataset.d)));
+    if(q) d[id]={qty:q,auto:false}; else { delete d[id]; delete S.rc[id]; }
+    save(); $('#itemList').innerHTML=itemListHtml();
+    const total=Object.keys(d).length, b=document.querySelector('[data-act=goReview]'); if(b){ b.disabled=!total; b.innerHTML=`요청 리스트 확인${total?` <span class="cnt">${total}</span>`:''}`; }
+    document.querySelectorAll('.chip[data-act=reqFilter] i').forEach((el,k)=>{ const items=itemsFor(c,S.reqTab); el.textContent = k===0?items.length:items.filter(x=>d[x.id]).length; }); },
   step(t){ const i=$('#'+t.dataset.t); i.value=Math.max(0,num(num(i.value)+Number(t.dataset.d))); i.dispatchEvent(new Event('input',{bubbles:true})); },
   saveItem(t){ saveItem(t.dataset.id); },
   removeDraft(t){ removeDraft(t.dataset.id); },
