@@ -26,7 +26,8 @@ button:active{transform:scale(.98)}
 #app{max-width:520px;margin:0 auto;min-height:100vh;padding-bottom:130px}
 .top{position:sticky;top:0;z-index:20;background:rgba(242,244,246,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 14px) 20px 10px}
 .brand{font-size:20px;font-weight:800;border:0;background:none;padding:6px 0;text-align:left}
-.brand span{font-weight:600;color:var(--t3);margin-left:5px}
+.brand{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:10px}
+.brand.long{font-size:clamp(15px,4.6vw,20px)}
 .top-r{display:flex;gap:8px;align-items:center}
 .icon-btn{width:40px;height:40px;border-radius:50%;border:0;background:#fff;display:grid;place-items:center;position:relative}
 .icon-btn .dot{position:absolute;top:7px;right:8px;min-width:9px;height:9px;border-radius:5px;background:var(--red);border:2px solid #fff}
@@ -231,7 +232,8 @@ select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
    비워 두면 이 기기 안에만 저장되는 '체험 모드'로 동작해요.
    ========================================================= */
 const API_URL = 'https://script.google.com/macros/s/AKfycbzTfCVJX6w742YrIqa2iGT7ADjNXKVSf0fAvTStzlLyfpt27PCupQeiQo-NcOQv95SQ/exec';
-const DEMO_PW = '6026';      // 체험 모드에서만 쓰는 비밀번호 (시트 연결 후엔 Apps Script가 확인)
+/* 체험 모드에서만 쓰는 비밀번호 — 시트 연결 후엔 Apps Script가 확인해요 */
+const DEMO_PW = {boss:'6026', store:'0000'};
 const POLL_MS = 30000;       // 새 요청 확인 주기 (30초)
 
 const CLIENTS = [
@@ -362,11 +364,13 @@ function autoFill(c){
     else if(d[i.id]?.auto){ if(sh===0) delete d[i.id]; else d[i.id].qty=sh; }
   });
 }
-function unreadList(){ return S.data.requests.filter(r=>new Date(r.at).getTime()>S.lastSeen && r.by!==S.user?.name); }
+/* 본사는 모든 거래처, 매장은 자기 매장 요청만 */
+function visibleReqs(){ return S.user && S.user.org!=='company' ? S.data.requests.filter(r=>r.client===S.user.org) : S.data.requests; }
+function unreadList(){ return visibleReqs().filter(r=>new Date(r.at).getTime()>S.lastSeen && r.by!==S.user?.name); }
 
 /* ---------- 구글 시트 동기화 ---------- */
 async function api(action, payload={}){
-  const body = JSON.stringify({action, name:S.user?.name, pw:S.user?.pw, ...payload});
+  const body = JSON.stringify({action, name:S.user?.name, org:S.user?.org, pw:S.user?.pw, ...payload});
   const res = await fetch(API_URL, {method:'POST', body, headers:{'Content-Type':'text/plain;charset=utf-8'}});
   const j = await res.json();
   if(!j.ok) throw new Error(j.error||'오류가 났어요');
@@ -380,7 +384,12 @@ async function flush(){
   try{
     while(S.queue.length){ await api(S.queue[0].action, S.queue[0].payload); S.queue.shift(); store.set('queue',S.queue); }
     S.syncState='ok';
-  }catch(e){ S.syncState='offline'; }
+  }catch(e){
+    S.syncState='offline';
+    if(/비밀번호/.test(e.message)){ flushing=false; forceRelogin(); return; }
+    /* 권한 없는 작업은 다시 보내지 않고 버려요 */
+    if(/본사만/.test(e.message)){ S.queue.shift(); store.set('queue',S.queue); }
+  }
   finally{ flushing=false; }
 }
 let firstPull=true;
@@ -397,12 +406,17 @@ async function pull(){
     if(!firstPull) detectNew(before);
     firstPull=false;
     softRender();
-  }catch(e){ S.syncState='offline'; }
+  }catch(e){
+    S.syncState='offline';
+    /* 비밀번호가 바뀌었으면 다시 로그인 */
+    if(/비밀번호/.test(e.message)) forceRelogin();
+  }
 }
+function forceRelogin(){ S.user=null; store.set('user',null); S.queue=[]; store.set('queue',[]); S.view='home'; render(); toast('비밀번호가 바뀌었어요. 다시 로그인해 주세요'); }
 function softRender(){ const a=document.activeElement; if(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && $('#app').contains(a)) return; render(); }
 
 /* ---------- 알림 ---------- */
-function detectNew(before){ S.data.requests.filter(r=>!before.has(r.id) && r.by!==S.user?.name).forEach(notify); }
+function detectNew(before){ visibleReqs().filter(r=>!before.has(r.id) && r.by!==S.user?.name).forEach(notify); }
 async function notify(r){
   toast(`🔔 새 재고 요청 · ${short(r.client)} ${r.lines.length}개 품목`);
   if(!('Notification' in window) || Notification.permission!=='granted') return;
@@ -420,13 +434,13 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('sh
 function header(){
   const u=S.user, n=u?unreadList().length:0;
   return `<header class="top">
-    <button class="brand" data-act="home">나무라듸오<span>${esc(scopeLabel())}</span></button>
+    <button class="brand ${u&&isBoss()&&S.scope!=='total'?'long':''}" data-act="home">${u&&isBoss()&&S.scope!=='total'?esc(CL[S.scope].name):'나무라듸오'}</button>
     <div class="top-r">
       ${u?`<button class="icon-btn" data-act="bell" aria-label="알림">${ICON.bell}${n?'<i class="dot"></i>':''}</button>`:''}
       <button class="login-btn ${u?'me':''}" data-act="${u?'account':'login'}">${u?esc(u.name)+'님':'로그인'}</button>
     </div>
   </header>
-  <div class="scope-row"><button class="pill" data-act="clients">${avatar(S.scope)}${esc(scopeLabel())}${ICON.caret}</button></div>`;
+  ${u&&isBoss()?`<div class="scope-row"><button class="pill" data-act="clients">${avatar(S.scope)}${esc(scopeLabel())}${ICON.caret}</button></div>`:''}`;
 }
 const subhead = (title, back) => `<div class="subhead"><button class="back" data-act="go" data-v="${back}" aria-label="뒤로">${ICON.back}</button><h1>${title}</h1></div>`;
 const cta = inner => `<div class="cta"><div class="cta-in">${inner}</div></div>`;
@@ -434,11 +448,13 @@ const cta = inner => `<div class="cta"><div class="cta-in">${inner}</div></div>`
 function render(){
   const app=$('#app');
   if(!S.user){ app.innerHTML = header() + vLocked(); return; }
+  if(!isBoss()){ S.scope=S.user.org; if(BOSS_VIEWS.includes(S.view)) S.view='home'; }
   if(S.scope!=='total') autoFill(S.scope);
   const V={home:vHome,request:vRequest,review:vReview,done:vDone,check:vCheck,detail:vDetail,subs:vSubs,report:vReport,cal:vCal,ledger:vLedger,prices:vPrices};
   app.innerHTML = header() + (V[S.view]||vHome)();
 }
-function go(v, params={}){ S.view=v; S.params=params; render(); window.scrollTo(0,0); }
+const BOSS_VIEWS=['subs','report','cal','ledger','prices'];
+function go(v, params={}){ if(BOSS_VIEWS.includes(v) && !isBoss()) v='home'; S.view=v; S.params=params; render(); window.scrollTo(0,0); }
 
 /* ---------- 로그인 전 ---------- */
 function vLocked(){
@@ -468,17 +484,17 @@ function vHome(){
   return `<div class="wrap">
     <div class="grid2">
       <button class="tile" data-act="goRequest"><div class="ic" style="background:var(--blue-bg)">${ICON.box}</div><div><b>재고 요청</b><small>${sub1}</small></div></button>
-      <button class="tile" data-act="go" data-v="check"><div class="ic" style="background:var(--green-bg)">${ICON.clip}</div><div><b>재고 요청 확인</b><small>${pending?`처리할 요청 <span class="em">${pending}건</span>`:'처리할 요청 없음'}<br>${c==='total'?'모든 거래처':esc(short(c))}</small></div></button>
+      <button class="tile" data-act="go" data-v="check"><div class="ic" style="background:var(--green-bg)">${ICON.clip}</div><div><b>재고 요청 확인</b><small>${isBoss()?(pending?`처리할 요청 <span class="em">${pending}건</span>`:'처리할 요청 없음'):(pending?`진행 중인 요청 <span class="em">${pending}건</span>`:'진행 중인 요청 없음')}<br>${c==='total'?'모든 거래처':esc(short(c))}</small></div></button>
     </div>
-    <button class="row-btn" data-act="go" data-v="subs"><span class="sq" style="background:var(--orange-bg)">☕</span><div class="meta"><b>원두 정기구독</b><span class="sub">${subsSummary()}</span></div>${ICON.chev}</button>
-    ${isBoss()?ledgerHomeRow():''}
+    ${isBoss()?`<button class="row-btn" data-act="go" data-v="subs"><span class="sq" style="background:var(--orange-bg)">☕</span><div class="meta"><b>원두 정기구독</b><span class="sub">${subsSummary()}</span></div>${ICON.chev}</button>
+    ${ledgerHomeRow()}
     <div class="grid2 mt12">
       <button class="row-btn half" data-act="go" data-v="report"><span class="sq" style="background:var(--blue-bg)">📊</span><b>리포트</b></button>
       <button class="row-btn half" data-act="go" data-v="cal"><span class="sq" style="background:var(--green-bg)">📅</span><b>요청 달력</b></button>
     </div>
     <div class="card"><h2>최근 재고 요청 <button class="link" data-act="go" data-v="check">전체보기</button></h2>
       ${recent.length?recent.map(reqRow).join(''):'<div class="empty sm">아직 들어온 요청이 없어요</div>'}
-    </div>
+    </div>`:''}
     ${syncLine()}
   </div>`;
 }
@@ -619,7 +635,7 @@ function reqCard(r){
 function vDetail(){
   const r=S.data.requests.find(x=>x.id===S.params.id);
   if(!r) return subhead('요청 상세','check') + '<div class="empty">요청을 찾을 수 없어요</div>';
-  const n=r.lines.length, k=r.lines.filter(l=>l.checked).length, done=r.status==='완료';
+  const n=r.lines.length, k=r.lines.filter(l=>l.checked).length, done=r.status==='완료' || !isBoss();
   const groups=['company','general'].map(g=>{
     const ls=r.lines.map((l,i)=>({...l,i})).filter(l=>(l.group||ITEM[l.itemId]?.group)===g); if(!ls.length) return '';
     return `<div class="card"><h2>${GL[g]} <span class="muted">${ls.length}</span></h2>${ls.map(l=>`<button class="lrow ${l.checked?'on':''}" data-act="toggleLine" data-i="${l.i}" ${done?'disabled':''}>${clover(l.checked)}<div class="emo sm">${ITEM[l.itemId]?.emoji||'📦'}</div><div class="meta"><b>${esc(l.name)}</b></div><span class="q">${l.qty}${esc(l.unit)}</span></button>`).join('')}</div>`;
@@ -629,12 +645,12 @@ function vDetail(){
       <div class="req" style="padding:0;margin:0"><div class="h">${avatar(r.client)}<div class="meta"><b>${esc(CL[r.client]?.name||r.client)}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div></div>
       ${r.memo?`<div class="memo">💬 ${esc(r.memo)}</div>`:''}
       <div style="margin-top:16px"><div class="prog"><span>출고 확인</span><span>${k} / ${n}</span></div><div class="bar ${done?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div></div>
-      ${done?`<div class="kv" style="margin-top:8px"><span>완료</span><b>${esc(r.doneBy)} · ${r.doneAt?fmtDT(r.doneAt):''}</b></div>`:''}
+      ${r.status==='완료'?`<div class="kv" style="margin-top:8px"><span>완료</span><b>${esc(r.doneBy)} · ${r.doneAt?fmtDT(r.doneAt):''}</b></div>`:''}
     </div>
-    ${!done?'<p class="hint">재고를 확인하고 출고한 품목을 체크해 주세요.</p>':''}
+    ${!done?'<p class="hint">재고를 확인하고 출고한 품목을 체크해 주세요.</p>':!isBoss()?'<p class="hint">체크된 품목은 본사에서 출고를 확인한 품목이에요.</p>':''}
     ${groups}
-  </div>` + cta(done ? `<button class="btn gray" data-act="reopen">완료 취소</button>`
-    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button><button class="btn" data-act="completeReq" ${k?'':'disabled'}>요청 완료</button>`);
+  </div>` + (!isBoss() ? '' : cta(done ? `<button class="btn gray" data-act="reopen">완료 취소</button>`
+    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button><button class="btn" data-act="completeReq" ${k?'':'disabled'}>요청 완료</button>`));
 }
 function curReq(){ return S.data.requests.find(x=>x.id===S.params.id); }
 function pushReqUpdate(r){
@@ -966,7 +982,7 @@ function openLogin(){
   openSheet(`<h3>나무라듸오 재고 시스템</h3><p class="desc">이름과 비밀번호를 입력해 주세요</p>
     <div class="field"><label>이름</label><input id="l_name" class="inp" value="${esc(u.name||'')}" placeholder="예: 산" autocomplete="name"></div>
     <div class="field"><label>소속</label><select id="l_org" class="inp"><option value="company">컴퍼니 나무라듸오 (본사)</option>${CLIENTS.map(c=>`<option value="${c.id}" ${u.org===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <div class="field"><label>비밀번호</label><input id="l_pw" class="inp" type="password" inputmode="numeric" maxlength="12" placeholder="숫자 비밀번호" autocomplete="current-password"></div>
+    <div class="field"><label>비밀번호</label><input id="l_pw" class="inp" type="password" inputmode="numeric" maxlength="12" placeholder="숫자 비밀번호" autocomplete="current-password"><p class="help">본사와 매장은 비밀번호가 달라요.</p></div>
     <div class="err" id="l_err"></div>
     <div class="sheet-btns"><button class="btn" id="l_btn" data-act="doLogin">로그인</button></div>`);
 }
@@ -978,7 +994,7 @@ async function doLogin(){
     const b=$('#l_btn'); b.disabled=true; b.textContent='확인 중…';
     try{ S.user={name,org,pw}; await api('login'); }
     catch(e){ S.user=null; err.textContent=e.message.includes('비밀번호')?e.message:'연결하지 못했어요. 잠시 후 다시 시도해 주세요'; b.disabled=false; b.textContent='로그인'; return; }
-  } else if(pw!==DEMO_PW){ err.textContent='비밀번호가 맞지 않아요'; return; }
+  } else if(pw!==(org==='company'?DEMO_PW.boss:DEMO_PW.store)){ err.textContent='비밀번호가 맞지 않아요'; return; }
   S.user={name,org,pw}; store.set('user',S.user); store.set('lastLogin',{name,org});
   S.scope = org==='company'?'total':org; S.lastSeen=Date.now(); store.set('lastSeen',S.lastSeen);
   closeSheet(); go('home'); toast(`${name}님, 반가워요`); firstPull=true; pull();
@@ -990,7 +1006,7 @@ function openAccount(){
     <div class="sheet-btns">${API_URL?`<button class="btn sec" data-act="syncNow">지금 동기화</button>`:''}<button class="btn gray" data-act="logout">로그아웃</button></div>`);
 }
 function openBell(){
-  const list=S.data.requests.slice().sort(byAtDesc).slice(0,30);
+  const list=visibleReqs().slice().sort(byAtDesc).slice(0,30);
   const unread=new Set(unreadList().map(r=>r.id));
   const perm=('Notification' in window)?Notification.permission:'unsupported';
   openSheet(`<h3>알림</h3><p class="desc">최근 들어온 재고 요청이에요</p>
@@ -1009,7 +1025,7 @@ const ACT = {
   logout(){ closeSheet(); S.user=null; store.set('user',null); S.view='home'; render(); },
   syncNow(){ closeSheet(); toast('동기화하는 중…'); pull().then(()=>toast(S.syncState==='ok'?'동기화했어요':'연결하지 못했어요')); },
   enableNoti(){ Notification.requestPermission().then(p=>{ closeSheet(); toast(p==='granted'?'새 요청 알림을 켰어요':'알림이 허용되지 않았어요'); }); },
-  clients(){ if(!S.user) return openLogin(); openClients(); },
+  clients(){ if(!S.user) return openLogin(); if(isBoss()) openClients(); },
   pickClient(t){
     const id=t.dataset.id; closeSheet();
     if(id==='total'){ S.scope='total'; S.pendingGo=null; save(); go('home'); return; }
