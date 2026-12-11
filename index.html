@@ -700,10 +700,10 @@ function vDetail(){
       <div style="margin-top:16px"><div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${done?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div></div>
       ${r.status==='완료'?`<div class="kv" style="margin-top:8px"><span>완료</span><b>${esc(r.doneBy)} · ${r.doneAt?fmtDT(r.doneAt):''}</b></div>`:''}
     </div>
-    ${!done?(r.status==='요청'?'<p class="hint">재고를 확인하고 준비한 품목을 체크해 주세요. 체크하면 <b>준비 중</b>으로 넘어가요.</p>':'<p class="hint">모두 준비되면 아래 <b>준비 완료</b>를 눌러 주세요. 완료로 넘어가요.</p>'):!isBoss()?'<p class="hint">체크된 품목은 본사에서 준비한 품목이에요.</p>':''}
+    ${!done?(r.status==='요청'?'<p class="hint">품목을 확인하고 <b>접수</b>를 누르면 준비 중으로 넘어가요. 체크는 선택이에요.</p>':'<p class="hint">준비한 품목을 체크하고 <b>준비 완료</b>를 누르면 완료로 넘어가요.</p>'):!isBoss()?'<p class="hint">체크된 품목은 본사에서 준비한 품목이에요.</p>':''}
     ${groups}
   </div>` + (!isBoss() ? '' : cta(done ? `<button class="btn gray" data-act="reopen">완료 취소</button>`
-    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button><button class="btn" data-act="completeReq" ${k?'':'disabled'}>준비 완료</button>`));
+    : `<button class="btn sec" data-act="lineAll">${k===n?'전체 해제':'전체 선택'}</button>${r.status==='요청'?`<button class="btn" data-act="acceptReq">접수</button>`:`<button class="btn" data-act="completeReq" ${k?'':'disabled'}>준비 완료</button>`}`));
 }
 function curReq(){ return S.data.requests.find(x=>x.id===S.params.id); }
 function pushReqUpdate(r){
@@ -711,7 +711,8 @@ function pushReqUpdate(r){
   enqueue('updateRequest',{id:r.id, status:r.status, checks:r.lines.filter(l=>l.checked).map(l=>l.itemId), by:S.user.name, doneAt:r.doneAt,
     prices:Object.fromEntries(r.lines.filter(l=>l.price).map(l=>[l.itemId,l.price]))});
 }
-function setAutoStatus(r){ if(r.status==='완료') return; r.status = r.lines.some(l=>l.checked)?'준비 중':'요청'; }
+/* 체크만으로는 상태가 바뀌지 않아요 — 요청은 [접수], 준비 중은 [준비 완료]로 넘겨요 */
+function setAutoStatus(r){}
 function completeReq(){
   const r=curReq(); if(!r) return;
   const left=r.lines.filter(l=>!l.checked).length;
@@ -1220,14 +1221,13 @@ const ACT = {
   submitReq,
   chkTab(t){ S.chkTab=t.dataset.v; render(); },
   openReq(t){ if(!t.dataset.id) return; closeSheet(); const from=['home','cal','check','ledger','reportDetail'].includes(S.view)?S.view:'check'; go('detail',{id:t.dataset.id, from}); },
-  toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; const before=r.status; l.checked=!l.checked; setAutoStatus(r); pushReqUpdate(r); render();
-    if(before==='요청' && r.status==='준비 중'){ S.chkTab='요청'; go('check'); toast(`${short(r.client)} 요청을 준비 중으로 넘겼어요`); }
-    else if(before!==r.status) toast('다시 요청으로 돌아갔어요'); },
+  toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; l.checked=!l.checked; pushReqUpdate(r); render(); },
+  acceptReq(){ const r=curReq(); if(!r) return; r.status='준비 중'; pushReqUpdate(r); S.chkTab='요청'; go('check'); toast(`${short(r.client)} 요청을 접수했어요 · 준비 중으로 넘겼어요`); },
   quickDone(t){ const r=S.data.requests.find(x=>x.id===t.dataset.id); if(!r) return;
     r.lines.forEach(l=>l.checked=true); finishReq(r); render(); toast(`${short(r.client)} 요청을 완료로 넘겼어요`); },
   lineAll(){ const r=curReq(); const all=r.lines.every(l=>l.checked); r.lines.forEach(l=>l.checked=!all); setAutoStatus(r); pushReqUpdate(r); render(); },
   completeReq,
-  reopen(){ const r=curReq(); r.status='요청'; r.doneBy=''; r.doneAt=''; setAutoStatus(r); pushReqUpdate(r); render(); toast('완료를 취소했어요'); },
+  reopen(){ const r=curReq(); r.status='준비 중'; r.doneBy=''; r.doneAt=''; pushReqUpdate(r); render(); toast('완료를 취소했어요 · 준비 중으로 돌렸어요'); },
   subToggle(t){ subToggle(t.dataset.id); },
   editSub(t){ editSub(t.dataset.id); },
   saveSub(){ saveSub(); },
