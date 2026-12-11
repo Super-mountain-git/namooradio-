@@ -145,7 +145,9 @@ select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .req .h .meta b{font-size:16px}
 .req .t{font-size:17px;font-weight:700;margin:12px 0 10px}
 .req{cursor:pointer}
-.btn.quick{width:100%;height:46px;font-size:15px;margin-top:14px;border-radius:13px}
+.trow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.trow .t{flex:1;min-width:0}
+.qbtn{flex:none;width:56px;height:52px;margin-top:6px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;line-height:1.3}
 .bar{height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--blue);border-radius:3px}
 .bar.green i{background:var(--green)}
@@ -263,42 +265,42 @@ const CATALOG = [
   ['b01','company','원두 3kg','개','☕'],
   ['b02','company','디카페인 원두 200g','개','🫘'],
   ['c06','company','밀크티','병','🧋'],
-  ['g01','general','우유','팩','🥛'],
-  ['g02','general','아몬드브리즈','팩','🌰'],
-  ['g03','general','오트','팩','🌾'],
-  ['g04','general','일회용 핫컵','개','☕'],
-  ['g05','general','일회용 아이스컵','개','🧊'],
-  ['g06','general','일회용 핫컵 뚜껑','개','🟤'],
-  ['g07','general','일회용 아이스컵 뚜껑','개','⚪'],
-  ['g08','general','홀더','개','🟫'],
-  ['g09','general','캐리어','개','🧺'],
-  ['g10','general','냅킨','개','🧻'],
-  ['g11','general','일반 빨대','개','🥤'],
-  ['g12','general','핫빨대','개','♨️'],
-  ['g13','general','스무디 빨대','개','🍹'],
-  ['g14','general','케이터링용 12온즈 핫컵','개','📦'],
+  ['g01','general','우유','박스','🥛'],
+  ['g02','general','아몬드브리즈','박스','🌰'],
+  ['g03','general','오트','박스','🌾'],
+  ['g04','general','일회용 핫컵','박스','☕'],
+  ['g05','general','일회용 아이스컵','박스','🧊'],
+  ['g06','general','일회용 핫컵 뚜껑','박스','🟤'],
+  ['g07','general','일회용 아이스컵 뚜껑','박스','⚪'],
+  ['g08','general','홀더','박스','🟫'],
+  ['g09','general','캐리어','박스','🧺'],
+  ['g10','general','냅킨','봉','🧻'],
+  ['g11','general','일반 빨대','박스','🥤'],
+  ['g12','general','핫빨대','박스','♨️'],
+  ['g13','general','스무디 빨대','박스','🍹'],
+  ['g14','general','케이터링용 12온즈 핫컵','박스','📦'],
   ['g15','general','설탕','봉','🍬'],
   ['g16','general','냉동딸기','봉','🍓'],
   ['g17','general','초콜릿 파우더','봉','🍫'],
   ['g18','general','말차 파우더','봉','🍵'],
   ['g19','general','미수가루','봉','🥣'],
-  ['g20','general','보성녹차','개','🍃'],
-  ['g21','general','카모마일티','개','🌼'],
-  ['g22','general','블루베리 루이보스','개','🫐'],
-  ['g23','general','페퍼민트 루이보스','개','🌱'],
-  ['g24','general','삼다수','병','💧'],
+  ['g20','general','보성녹차','봉','🍃'],
+  ['g21','general','카모마일티','봉','🌼'],
+  ['g22','general','블루베리 루이보스','봉','🫐'],
+  ['g23','general','페퍼민트 루이보스','봉','🌱'],
+  ['g24','general','삼다수','팩','💧'],
   ['g25','general','바닐라빈','개','🍦'],
   ['g26','general','오렌지 쥬스','병','🍊'],
-  ['g27','general','너트바','개','🥜'],
-  ['g28','general','구운계란','개','🥚'],
+  ['g27','general','너트바','박스','🥜'],
+  ['g28','general','구운계란','판','🥚'],
   ['g29','general','레몬','개','🍋'],
   ['g30','general','복숭아 베이스','병','🍑'],
-  ['g31','general','우롱','개','🫖'],
-  ['g32','general','블랙티 (밀크티용)','개','🧋'],
-  ['g33','general','코코넛 젤리','개','🥥'],
-  ['g34','general','포스 인쇄용 종이','롤','🧾'],
-  ['g35','general','쿠키 포장용 비닐봉투','장','🛍️'],
-  ['g36','general','탄산수','병','🫧'],
+  ['g31','general','우롱','병','🫖'],
+  ['g32','general','블랙티 (밀크티용)','병','🧋'],
+  ['g33','general','코코넛 젤리','박스','🥥'],
+  ['g34','general','포스 인쇄용 종이 (빌지)','박스','🧾'],
+  ['g35','general','쿠키 포장용 비닐봉투','팩','🛍️'],
+  ['g36','general','탄산수','박스','🫧'],
 ].map(([id,group,name,unit,emoji])=>({id,group,name,unit,emoji}));
 
 /* 거래처별로 요청할 수 있는 품목 — 일반 구매품목은 한국외대점만 */
@@ -459,7 +461,7 @@ function header(){
       <button class="login-btn ${u?'me':''}" data-act="${u?'account':'login'}">${u?esc(u.name)+'님':'로그인'}</button>
     </div>
   </header>
-  ${u&&isBoss()?`<div class="scope-row"><button class="pill" data-act="clients">${avatar(S.scope)}${esc(scopeLabel())}${ICON.caret}</button></div>`:''}`;
+`;
 }
 const subhead = (title, back) => `<div class="subhead"><button class="back" data-act="go" data-v="${back}" aria-label="뒤로">${ICON.back}</button><h1>${title}</h1></div>`;
 const cta = inner => `<div class="cta"><div class="cta-in">${inner}</div></div>`;
@@ -469,11 +471,11 @@ function render(){
   if(!S.user){ app.innerHTML = header() + vLocked(); return; }
   if(!isBoss()){ S.scope=S.user.org; if(BOSS_VIEWS.includes(S.view)) S.view='home'; }
   if(S.scope!=='total') autoFill(S.scope);
-  const V={home:vHome,request:vRequest,review:vReview,done:vDone,check:vCheck,detail:vDetail,subs:vSubs,report:vReport,cal:vCal,ledger:vLedger,prices:vPrices};
+  const V={home:vHome,request:vRequest,review:vReview,done:vDone,check:vCheck,detail:vDetail,subs:vSubs,report:vReport,cal:vCal,ledger:vLedger,prices:vPrices,reportDetail:vReportDetail};
   app.innerHTML = header() + (V[S.view]||vHome)();
 }
-const BOSS_VIEWS=['subs','report','cal','ledger','prices'];
-function go(v, params={}){ if(BOSS_VIEWS.includes(v) && !isBoss()) v='home'; S.view=v; S.params=params; render(); window.scrollTo(0,0); }
+const BOSS_VIEWS=['subs','report','cal','ledger','prices','reportDetail'];
+function go(v, params={}){ if(BOSS_VIEWS.includes(v) && !isBoss()) v='home'; if(v==='home' && isBoss()){ S.scope='total'; save(); } S.view=v; S.params=params; render(); window.scrollTo(0,0); }
 
 /* ---------- 로그인 전 ---------- */
 function vLocked(){
@@ -530,6 +532,7 @@ function vRequest(){
   const total=Object.keys(d).length;
   const chip=(v,l,n)=>`<button class="chip ${S.reqFilter===v?'on':''}" data-act="reqFilter" data-v="${v}">${l} <i>${n}</i></button>`;
   return subhead('재고 요청','home') + `<div class="wrap">
+    ${isBoss()?`<button class="chip on" style="margin-bottom:12px" data-act="clients">${esc(CL[c].name)} ${ICON.caret}</button>`:''}
     ${hasGen?`<div class="seg"><button class="${S.reqTab==='company'?'on':''}" data-act="reqTab" data-v="company">컴퍼니 나무라듸오</button><button class="${S.reqTab==='general'?'on':''}" data-act="reqTab" data-v="general">일반 구매품목</button></div>`:''}
     <p class="hint">${S.reqTab==='company'?'컴퍼니 나무라듸오에서 납품받는 품목이에요.':'외대점에서 쓰는 일반 구매품목이에요.'} 필요한 만큼 + 버튼으로 수량을 넣어 주세요.</p>
     ${S.reqTab==='general'?`<div class="search"><input id="q" class="inp" placeholder="품목 검색" value="${esc(S.q)}" autocomplete="off"></div>`:''}
@@ -640,9 +643,8 @@ function reqCard(r){
   const n=r.lines.length, k=r.lines.filter(l=>l.checked).length;
   return `<div class="req" role="button" tabindex="0" data-act="openReq" data-id="${r.id}">
     <div class="h">${avatar(r.client)}<div class="meta"><b>${esc(short(r.client))}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div>
-    <div class="t">${esc(reqTitle(r))}</div>
+    <div class="trow"><div class="t">${esc(reqTitle(r))}</div>${r.status==='준비 중' && isBoss() ? `<button class="qbtn" data-act="quickDone" data-id="${r.id}">준비<br>완료</button>` : ''}</div>
     <div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${r.status==='완료'?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div>
-    ${r.status==='준비 중' && isBoss() ? `<button class="btn quick" data-act="quickDone" data-id="${r.id}">준비 완료</button>` : ''}
   </div>`;
 }
 function vDetail(){
@@ -810,7 +812,7 @@ function vReport(){
   const doneN=reqs.filter(r=>r.status==='완료').length;
   const seg=(v,l)=>`<button class="${S.rr===v?'on':''}" data-act="rr" data-v="${v}">${l}</button>`;
   const chip=(v,l)=>`<button class="chip ${S.rg===v?'on':''}" data-act="rg" data-v="${v}">${l}</button>`;
-  const byClient = S.scope==='total' ? `<div class="card"><h2>거래처별 요청</h2>${CLIENTS.map(c=>{ const n=reqs.filter(r=>r.client===c.id).length; return `<div class="rank">${avatar(c.id)}<div class="meta"><b>${esc(c.short)}</b><div class="bar"><i style="width:${reqs.length?n/reqs.length*100:0}%"></i></div></div><div class="r"><b>${n}건</b></div></div>`; }).join('')}</div>` : '';
+  const byClient = S.scope==='total' ? `<div class="card"><h2>거래처별 요청 <button class="link" data-act="go" data-v="reportDetail">상세 목록 ›</button></h2>${CLIENTS.map(c=>{ const n=reqs.filter(r=>r.client===c.id).length; return `<div class="rank">${avatar(c.id)}<div class="meta"><b>${esc(c.short)}</b><div class="bar"><i style="width:${reqs.length?n/reqs.length*100:0}%"></i></div></div><div class="r"><b>${n}건</b></div></div>`; }).join('')}</div>` : '';
   return subhead('리포트','home') + `<div class="wrap">
     <div class="seg">${seg('month','이번 달')}${seg('last','지난 달')}${seg('year','올해')}${seg('all','전체')}</div>
     <div class="stats"><div class="stat"><small>요청</small><b>${reqs.length}건</b></div><div class="stat"><small>발주 품목</small><b>${rank.length}종</b></div><div class="stat"><small>완료율</small><b>${reqs.length?Math.round(doneN/reqs.length*100):0}%</b></div></div>
@@ -819,6 +821,35 @@ function vReport(){
       ${rank.length?rank.map((a,i)=>`<div class="rank"><span class="no">${i+1}</span><div class="emo sm">${ITEM[a.id]?.emoji||'📦'}</div><div class="meta"><b>${esc(a.name)}</b><div class="bar"><i style="width:${a.count/max*100}%"></i></div></div><div class="r"><b>${a.count}회</b><small>총 ${a.qty}${esc(a.unit)}</small></div></div>`).join(''):'<div class="empty sm">이 기간에 발주한 품목이 없어요</div>'}
     </div>
     ${byClient}
+  </div>`;
+}
+
+/* ---------- 리포트 · 거래처별 상세 목록 ---------- */
+function reportReqs(){
+  const now=new Date(), range=S.rr;
+  return S.data.requests.filter(r=>{ const d=new Date(r.at);
+    if(range==='month') return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+    if(range==='last'){ const lm=new Date(now.getFullYear(),now.getMonth()-1,1); return d.getFullYear()===lm.getFullYear()&&d.getMonth()===lm.getMonth(); }
+    if(range==='year') return d.getFullYear()===now.getFullYear();
+    return true; });
+}
+function vReportDetail(){
+  const reqs=reportReqs(), sel=S.rc2||'all';
+  const seg=(v,l)=>`<button class="${S.rr===v?'on':''}" data-act="rr" data-v="${v}">${l}</button>`;
+  const chips=[['all','전체'],...CLIENTS.map(c=>[c.id,c.short])].map(([id,l])=>`<button class="chip ${sel===id?'on':''}" data-act="rc2" data-v="${id}">${esc(l)} <i>${id==='all'?reqs.length:reqs.filter(r=>r.client===id).length}</i></button>`).join('');
+  const cards=CLIENTS.filter(c=>sel==='all'||sel===c.id).map(c=>{
+    const list=reqs.filter(r=>r.client===c.id).sort(byAtDesc);
+    if(!list.length) return sel==='all'?'':`<div class="card"><h2>${esc(c.name)}</h2><div class="empty sm">이 기간에 요청이 없어요</div></div>`;
+    const tot={}; list.forEach(r=>r.lines.forEach(l=>{ const k=l.name+'|'+l.unit; tot[k]=num((tot[k]||0)+l.qty); }));
+    const sum=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([k,q])=>{ const [n,u]=k.split('|'); return `${esc(n)} ${q}${esc(u)}`; }).join(' · ');
+    return `<div class="card"><h2>${esc(c.name)} <span class="muted">${list.length}건</span></h2>
+      <div class="memo" style="margin:4px 0 8px"><b>합계</b> ${sum}</div>
+      ${list.map(r=>`<button class="list-row" data-act="openReq" data-id="${r.id}" style="align-items:flex-start"><div class="meta"><b>${fmtDT(r.at)} · ${esc(r.by)}</b><span class="sub" style="white-space:normal">${esc(r.lines.map(l=>`${l.name} ${l.qty}${l.unit}`).join(', '))}</span></div>${statusBadge(r.status)}</button>`).join('')}
+    </div>`; }).join('');
+  return subhead('거래처별 상세 목록','report') + `<div class="wrap">
+    <div class="seg">${seg('month','이번 달')}${seg('last','지난 달')}${seg('year','올해')}${seg('all','전체')}</div>
+    <div class="chips">${chips}</div>
+    ${cards||'<div class="empty">이 기간에 요청이 없어요</div>'}
   </div>`;
 }
 
@@ -1004,8 +1035,9 @@ function vPrices(){
   const row=(i,k,ph)=>`<div class="rrow"><div class="emo sm">${i.emoji}</div><div class="meta"><b>${esc(i.name)}</b><span class="sub">${esc(i.unit)}당</span></div><div class="pin"><input class="inp sm money" data-price="${k}|${i.id}" inputmode="numeric" value="${fmtNum((S.data.prices[k]||{})[i.id])}" placeholder="${ph}"><span>원</span></div></div>`;
   const comp=(key==='default'?CATALOG.filter(i=>i.group==='company'):itemsFor(c,'company')).map(i=>row(i,key,key==='default'?'0':(fmtNum(priceOf('default',i.id))||'0'))).join('');
   const gen=CATALOG.filter(i=>i.group==='general').map(i=>row(i,'default','0')).join('');
-  return subhead('단가 설정','ledger') + `<div class="wrap">
-    <div class="notice">${c==='total'?'<b>기본 납품 단가</b><br>거래처마다 단가가 다르면 위 거래처 버튼으로 거래처를 바꿔서 따로 넣어 주세요.':`<b>${esc(CL[c].name)} 납품 단가</b><br>비워 두면 기본 단가(토탈에서 설정)가 쓰여요.`}</div>
+  const pick=`<div class="chips" style="padding-top:0;margin-bottom:8px">${[['total','기본 단가'],...CLIENTS.map(x=>[x.id,x.short])].map(([id,l])=>`<button class="chip ${c===id?'on':''}" data-act="priceClient" data-v="${id}">${esc(l)}</button>`).join('')}</div>`;
+  return subhead('단가 설정','ledger') + `<div class="wrap">${pick}
+    <div class="notice">${c==='total'?'<b>기본 납품 단가</b><br>거래처마다 단가가 다르면 위에서 거래처를 골라 따로 넣어 주세요.':`<b>${esc(CL[c].name)} 납품 단가</b><br>비워 두면 기본 단가(토탈에서 설정)가 쓰여요.`}</div>
     <div class="card"><h2>컴퍼니 나무라듸오 납품 단가</h2>${comp}</div>
     ${c==='total'?`<div class="card"><h2>일반 구매품목 매입 단가</h2><p class="help" style="margin:0 0 6px">선택 사항이에요. 넣어 두면 외대점이 재고를 요청할 때 외대점 재료비로 자동 계산돼요. 비워 두면 영수증 금액을 장부에 직접 기록하세요.</p>${gen}</div>`:''}
   </div>`;
@@ -1104,7 +1136,7 @@ async function testNoti(){
 
 /* ---------- 이벤트 ---------- */
 const ACT = {
-  home(){ closeSheet(); go('home'); },
+  home(){ closeSheet(); if(isBoss()){ S.scope='total'; save(); } go('home'); },
   go(t){ go(t.dataset.v); },
   settings: openSettings, testNoti,
   pickSize(t){ store.set('size',t.dataset.v); applySize(); closeSheet(); toast(`${SIZES.find(x=>x.id===t.dataset.v).name} 크기로 바꿨어요`); },
@@ -1140,7 +1172,7 @@ const ACT = {
     d[id]={qty:q,auto:false}; save(); render(); },
   submitReq,
   chkTab(t){ S.chkTab=t.dataset.v; render(); },
-  openReq(t){ if(!t.dataset.id) return; closeSheet(); const from=['home','cal','check','ledger'].includes(S.view)?S.view:'check'; go('detail',{id:t.dataset.id, from}); },
+  openReq(t){ if(!t.dataset.id) return; closeSheet(); const from=['home','cal','check','ledger','reportDetail'].includes(S.view)?S.view:'check'; go('detail',{id:t.dataset.id, from}); },
   toggleLine(t){ const r=curReq(); const l=r.lines[Number(t.dataset.i)]; const before=r.status; l.checked=!l.checked; setAutoStatus(r); pushReqUpdate(r); render();
     if(before==='요청' && r.status==='준비 중'){ S.chkTab='요청'; go('check'); toast(`${short(r.client)} 요청을 준비 중으로 넘겼어요`); }
     else if(before!==r.status) toast('다시 요청으로 돌아갔어요'); },
@@ -1155,7 +1187,9 @@ const ACT = {
   subCycle(t){ collectSf(); S.sf.cycle=t.dataset.v; renderSubSheet(false); },
   delSub(t){ const id=t.dataset.id, s=S.data.subs.find(x=>x.id===id); closeSheet();
     openModal({title:`${esc(s.name)}님을 삭제할까요?`, desc:'지난 발송 기록은 시트에 남아요', ok:'삭제', onOk:()=>{ S.data.subs=S.data.subs.filter(x=>x.id!==id); enqueue('deleteSub',{id}); save(); render(); }}); },
-  rr(t){ S.rr=t.dataset.v; render(); }, rg(t){ S.rg=t.dataset.v; render(); },
+  rr(t){ S.rr=t.dataset.v; render(); },
+  rc2(t){ S.rc2=t.dataset.v; render(); },
+  priceClient(t){ S.scope=t.dataset.v; save(); render(); }, rg(t){ S.rg=t.dataset.v; render(); },
   calDay(t){ S.calSel=t.dataset.v; const k=t.dataset.v.slice(0,7); if(S.calMonth&&S.calMonth!==k) S.calMonth=k; render(); },
   calNav(t){ const base=S.calMonth?new Date(S.calMonth+'-01T00:00:00'):new Date(); const d=new Date(base.getFullYear(),base.getMonth()+Number(t.dataset.d),1); S.calMonth=cycleOf(d); render(); },
   calToday(){ S.calMonth=null; S.calSel=null; render(); },
