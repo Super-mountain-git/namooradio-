@@ -680,48 +680,67 @@ function completeReq(){
   }});
 }
 
-/* ---------- 정기구독 ---------- */
+/* ---------- 정기구독 ----------
+   매월: 매월 n일 / 2주마다: 첫 발송일부터 14일 간격 (요일 고정)
+   하루 일찍·늦게 보내고 체크해도 다음 발송일은 원래 일정대로 계산해요 */
 const cycleOf = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}`;
 function nextCycle(c){ const [y,m]=c.split('-').map(Number); return m===12?`${y+1}-01`:`${y}-${pad(m+1)}`; }
 function dueDate(c,day){ const [y,m]=c.split('-').map(Number); const last=new Date(y,m,0).getDate(); return new Date(y,m-1,Math.min(day,last)); }
+const dOf = k => new Date(k+'T00:00:00');
+const addDays = (k,n) => { const d=dOf(k); d.setDate(d.getDate()+n); return ymd(d); };
+const isBiweekly = s => s.cycle==='2w';
+function subReady(s){ return isBiweekly(s) ? !!s.start : !!s.day; }
 function subState(s){
-  if(!s.day) return {noDay:true};
+  if(!subReady(s)) return {noDay:true};
   const t=todayStr();
-  const logs=S.data.sublog.filter(l=>l.subId===s.id).sort((a,b)=>a.cycle<b.cycle?-1:1);
+  const logs=S.data.sublog.filter(l=>l.subId===s.id && (isBiweekly(s) ? l.cycle.length===10 : l.cycle.length===7)).sort((a,b)=>a.cycle<b.cycle?-1:1);
   const last=logs[logs.length-1];
-  /* 완료한 날까지는 체크된 채로 보여 주고, 다음 날부터 다음 발송일을 보여 줘요 */
-  if(last && last.doneAt===t) return {cycle:last.cycle, done:true, date:dueDate(last.cycle,s.day)};
+  const dateOf = c => isBiweekly(s) ? dOf(c) : dueDate(c,s.day);
+  /* 완료한 날까지는 체크된 채로, 다음 날부터 다음 발송일 */
+  if(last && last.doneAt===t) return {cycle:last.cycle, done:true, date:dateOf(last.cycle)};
   let cycle;
-  if(last) cycle=nextCycle(last.cycle);
-  else { const now=new Date(); cycle=cycleOf(now); if(now.getDate()>s.day) cycle=nextCycle(cycle); }
-  const date=dueDate(cycle,s.day);
-  const diff=Math.round((date-new Date(t+'T00:00:00'))/86400000);
+  if(isBiweekly(s)){
+    if(last) cycle=addDays(last.cycle,14);
+    else { cycle=s.start; while(cycle<t) cycle=addDays(cycle,14); }
+  } else {
+    if(last) cycle=nextCycle(last.cycle);
+    else { const now=new Date(); cycle=cycleOf(now); if(now.getDate()>s.day) cycle=nextCycle(cycle); }
+  }
+  const date=dateOf(cycle);
+  const diff=Math.round((date-dOf(t))/86400000);
   return {cycle, done:false, date, diff};
 }
-function dBadge(st){
-  if(st.done) return '<span class="badge b-green">발송 완료</span>';
-  if(st.diff>0) return `<span class="badge ${st.diff<=3?'b-orange':'b-gray'}">D-${st.diff}</span>`;
-  if(st.diff===0) return '<span class="badge b-blue">오늘 발송</span>';
-  return `<span class="badge b-red">${-st.diff}일 지연</span>`;
+/* 남은 날짜 안내 문구 */
+function subMsg(st){
+  if(st.done) return {t:'오늘 발송 완료했습니다', c:'b-green'};
+  if(st.diff<0) return {t:`발송일이 ${-st.diff}일 지났습니다`, c:'b-red'};
+  if(st.diff===0) return {t:'오늘 배송해야 합니다', c:'b-red'};
+  if(st.diff===1) return {t:'내일 배송해야 합니다', c:'b-orange'};
+  return {t:`정기배송까지 ${st.diff}일 남았습니다`, c: st.diff<=5?'b-blue':'b-gray'};
+}
+function subPlan(s){
+  if(!subReady(s)) return '발송일 미설정';
+  return isBiweekly(s) ? `2주마다 · ${DOW[dOf(s.start).getDay()]}요일` : `매월 ${s.day}일`;
 }
 function subsSummary(){
   const list=S.data.subs.map(s=>({s,st:subState(s)})).filter(x=>!x.st.noDay && !x.st.done).sort((a,b)=>a.st.date-b.st.date);
-  if(!list.length) return S.data.subs.some(s=>!s.day)?'발송일을 설정해 주세요':'예정된 발송이 없어요';
+  if(!list.length) return S.data.subs.some(s=>!subReady(s))?'발송일을 설정해 주세요':'예정된 발송이 없어요';
   const x=list[0]; const late=list.filter(y=>y.st.diff<0).length;
-  return `다음 발송 ${esc(x.s.name)} · ${fmtDate(x.st.date)}${late?` · <span class="em-red">지연 ${late}건</span>`:''}`;
+  return `${esc(x.s.name)}님 ${subMsg(x.st).t}${late?` · <span class="em-red">지연 ${late}건</span>`:''}`;
 }
 function vSubs(){
-  const subs=S.data.subs;
-  const cur=cycleOf(new Date());
-  const doneThis=new Set(S.data.sublog.filter(l=>l.cycle===cur).map(l=>l.subId));
-  const withDay=subs.filter(s=>s.day).length;
-  const rows=subs.map(s=>({s,st:subState(s)})).sort((a,b)=>(a.st.noDay?1:0)-(b.st.noDay?1:0) || (a.st.date||0)-(b.st.date||0)).map(({s,st})=>`
-    <div class="srow">
-      <button class="sl" data-act="editSub" data-id="${s.id}"><span class="av" style="background:#f2a65a">${esc(s.name.charAt(0))}</span><div class="meta"><b>${esc(s.name)}</b><span class="sub">${s.day?`매월 ${s.day}일`:'발송일 미설정'}${s.price?` · ${won(s.price)}`:''}${s.memo?` · ${esc(s.memo)}`:''}</span></div></button>
-      ${st.noDay?`<button class="chip" data-act="editSub" data-id="${s.id}">발송일 설정</button>`:`<div class="sr"><b>${st.date.getMonth()+1}.${st.date.getDate()} (${DOW[st.date.getDay()]})</b>${dBadge(st)}</div><button class="chkbtn" data-act="subToggle" data-id="${s.id}" aria-label="발송 완료">${clover(st.done)}</button>`}
-    </div>`).join('');
+  const subs=S.data.subs, cur=cycleOf(new Date());
+  const doneMonth=S.data.sublog.filter(l=>String(l.doneAt).slice(0,7)===cur).length;
+  const states=subs.map(s=>({s,st:subState(s)}));
+  const soon=states.filter(x=>!x.st.noDay && !x.st.done && x.st.diff<=5).length;
+  const rows=states.sort((a,b)=>(a.st.noDay?1:0)-(b.st.noDay?1:0) || (a.st.date||0)-(b.st.date||0)).map(({s,st})=>{
+    const m=st.noDay?null:subMsg(st);
+    return `<div class="srow">
+      <button class="sl" data-act="editSub" data-id="${s.id}"><span class="av" style="background:#f2a65a">${esc(s.name.charAt(0))}</span><div class="meta"><b>${esc(s.name)}</b><span class="sub">${subPlan(s)}${s.price?` · ${won(s.price)}`:''}${s.memo?` · ${esc(s.memo)}`:''}</span>${m?`<span class="badge ${m.c}" style="margin-top:6px">${m.t}</span>`:''}</div></button>
+      ${st.noDay?`<button class="chip" data-act="editSub" data-id="${s.id}">발송일 설정</button>`:`<div class="sr"><b>${st.date.getMonth()+1}.${st.date.getDate()} (${DOW[st.date.getDay()]})</b></div><button class="chkbtn" data-act="subToggle" data-id="${s.id}" aria-label="발송 완료">${clover(st.done)}</button>`}
+    </div>`; }).join('');
   return subhead('원두 정기구독','home') + `<div class="wrap">
-    <div class="notice"><b>이번 달 발송 ${doneThis.size} / ${withDay}명</b><div class="bar" style="margin-top:10px"><i style="width:${withDay?doneThis.size/withDay*100:0}%"></i></div><div style="margin-top:10px">발송하면 체크해 주세요. 다음 날부터 다음 달 발송일이 보여요.</div></div>
+    <div class="notice"><b>${soon?`5일 안에 보낼 발송 ${soon}건`:'5일 안에 보낼 발송이 없어요'}</b><br>이번 달 발송 완료 ${doneMonth}건 · 발송하면 체크해 주세요. 하루 일찍이나 늦게 보내도 다음 발송일은 원래 일정대로 잡혀요.</div>
     <div class="card">${rows||'<div class="empty sm">구독자가 없어요</div>'}</div>
   </div>` + cta(`<button class="btn sec" data-act="editSub" data-id="">+ 구독자 추가</button>`);
 }
@@ -732,25 +751,37 @@ function subToggle(id){
     enqueue('subUndo',{subId:id,cycle:st.cycle}); toast('발송 체크를 취소했어요');
   } else {
     const log={subId:id, name:s.name, cycle:st.cycle, doneAt:todayStr(), by:S.user.name};
-    S.data.sublog.push(log); enqueue('subDone',log); toast(`${s.name}님 ${st.date.getMonth()+1}월 발송 완료`);
+    S.data.sublog.push(log); enqueue('subDone',log); toast(`${s.name}님 ${st.date.getMonth()+1}월 ${st.date.getDate()}일 발송분 완료`);
   }
   save(); render();
 }
 function editSub(id){
-  const s=S.data.subs.find(x=>x.id===id)||{id:'',name:'',day:null,memo:''};
-  openSheet(`<h3>${id?'정기구독 수정':'구독자 추가'}</h3><p class="desc">매월 보내는 날짜를 정해 두면 발송일을 알려 드려요.</p>
-    <div class="field"><label>이름</label><input id="s_name" class="inp" value="${esc(s.name)}" placeholder="예: 김봉철"></div>
-    <div class="field"><label>매월 발송일</label><select id="s_day" class="inp"><option value="">선택해 주세요</option>${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${s.day===i+1?'selected':''}>매월 ${i+1}일</option>`).join('')}</select><p class="help">29~31일은 그 날이 없는 달엔 말일로 잡혀요.</p></div>
-    <div class="field"><label>월 구독 금액</label><input id="s_price" class="inp money" inputmode="numeric" value="${fmtNum(s.price)}" placeholder="예: 30,000"><p class="help">발송 완료를 체크하면 이 금액이 컴퍼니 장부에 정기구독 매출로 자동 기록돼요.</p></div>
-    <div class="field"><label>메모</label><input id="s_memo" class="inp" value="${esc(s.memo)}" placeholder="예: 에티오피아 200g × 2"></div>
-    <div class="err" id="s_err"></div>
-    <div class="sheet-btns">${id?`<button class="btn red" data-act="delSub" data-id="${id}">삭제</button>`:''}<button class="btn" data-act="saveSub" data-id="${id}">저장</button></div>`);
+  const s=S.data.subs.find(x=>x.id===id)||{id:'',name:'',day:null,memo:'',cycle:'2w',start:''};
+  S.sf={...s, cycle:s.cycle||'month'};
+  renderSubSheet(true);
 }
-function saveSub(id){
-  const name=$('#s_name').value.trim(), day=$('#s_day').value?Number($('#s_day').value):null, memo=$('#s_memo').value.trim(), price=parseMoney($('#s_price').value);
+function collectSf(){ const f=S.sf, v=id=>$('#'+id)?.value; if($('#s_name')) f.name=v('s_name'); if($('#s_memo')) f.memo=v('s_memo'); if($('#s_price')) f.price=parseMoney(v('s_price')); if($('#s_day')) f.day=v('s_day')?Number(v('s_day')):null; if($('#s_start')) f.start=v('s_start'); }
+function renderSubSheet(open){
+  const f=S.sf, bi=f.cycle==='2w';
+  const html=`<h3>${f.id?'정기구독 수정':'구독자 추가'}</h3><p class="desc">보내는 주기와 날짜를 정해 두면 발송일을 알려 드려요.</p>
+    <div class="field"><label>이름</label><input id="s_name" class="inp" value="${esc(f.name)}" placeholder="예: 김봉철"></div>
+    <div class="field"><label>발송 주기</label><div class="seg"><button class="${bi?'on':''}" data-act="subCycle" data-v="2w">2주마다</button><button class="${!bi?'on':''}" data-act="subCycle" data-v="month">매월</button></div></div>
+    ${bi?`<div class="field"><label>첫 발송일</label><input id="s_start" class="inp" type="date" value="${f.start||''}"><p class="help">이 날부터 2주마다 같은 요일로 발송일이 잡혀요.</p></div>`
+      :`<div class="field"><label>매월 발송일</label><select id="s_day" class="inp"><option value="">선택해 주세요</option>${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${f.day===i+1?'selected':''}>매월 ${i+1}일</option>`).join('')}</select><p class="help">29~31일은 그 날이 없는 달엔 말일로 잡혀요.</p></div>`}
+    <div class="field"><label>1회 구독 금액</label><input id="s_price" class="inp money" inputmode="numeric" value="${fmtNum(f.price)}" placeholder="예: 30,000"><p class="help">발송 완료를 체크하면 이 금액이 컴퍼니 장부에 정기구독 매출로 자동 기록돼요.</p></div>
+    <div class="field"><label>메모</label><input id="s_memo" class="inp" value="${esc(f.memo)}" placeholder="예: 에티오피아 200g × 2"></div>
+    <div class="err" id="s_err"></div>
+    <div class="sheet-btns">${f.id?`<button class="btn red" data-act="delSub" data-id="${f.id}">삭제</button>`:''}<button class="btn" data-act="saveSub" data-id="${f.id}">저장</button></div>`;
+  if(open) openSheet(html); else $('#sheetBody').innerHTML=html;
+}
+function saveSub(){
+  collectSf(); const f=S.sf;
+  const name=(f.name||'').trim(), memo=(f.memo||'').trim(), price=f.price||0, cycle=f.cycle;
   if(!name){ $('#s_err').textContent='이름을 입력해 주세요'; return; }
-  let s=S.data.subs.find(x=>x.id===id);
-  if(s) Object.assign(s,{name,day,memo,price}); else { s={id:uid('S'),name,day,memo,price}; S.data.subs.push(s); }
+  if(cycle==='2w' && !f.start){ $('#s_err').textContent='첫 발송일을 골라 주세요'; return; }
+  const day = cycle==='month' ? f.day : null, start = cycle==='2w' ? f.start : '';
+  let s=S.data.subs.find(x=>x.id===f.id);
+  if(s) Object.assign(s,{name,day,memo,price,cycle,start}); else { s={id:uid('S'),name,day,memo,price,cycle,start}; S.data.subs.push(s); }
   enqueue('saveSub',{sub:s}); save(); closeSheet(); render(); toast('저장했어요');
 }
 
@@ -846,7 +877,7 @@ function autoEntries(){
   });
   S.data.sublog.forEach(l=>{
     const s=S.data.subs.find(x=>x.id===l.subId), p=num(s?.price); if(!p) return;
-    out.push({id:'A4'+l.subId+l.cycle, auto:true, date:l.doneAt, ledger:'company', type:'in', cat:'정기구독', party:l.subId, amount:p, memo:`${Number(l.cycle.slice(5))}월분`});
+    out.push({id:'A4'+l.subId+l.cycle, auto:true, date:l.doneAt, ledger:'company', type:'in', cat:'정기구독', party:l.subId, amount:p, memo: l.cycle.length>7 ? `${Number(l.cycle.slice(5,7))}/${Number(l.cycle.slice(8))} 발송분` : `${Number(l.cycle.slice(5))}월분`});
   });
   return out;
 }
@@ -1107,7 +1138,8 @@ const ACT = {
   reopen(){ const r=curReq(); r.status='요청'; r.doneBy=''; r.doneAt=''; setAutoStatus(r); pushReqUpdate(r); render(); toast('완료를 취소했어요'); },
   subToggle(t){ subToggle(t.dataset.id); },
   editSub(t){ editSub(t.dataset.id); },
-  saveSub(t){ saveSub(t.dataset.id); },
+  saveSub(){ saveSub(); },
+  subCycle(t){ collectSf(); S.sf.cycle=t.dataset.v; renderSubSheet(false); },
   delSub(t){ const id=t.dataset.id, s=S.data.subs.find(x=>x.id===id); closeSheet();
     openModal({title:`${esc(s.name)}님을 삭제할까요?`, desc:'지난 발송 기록은 시트에 남아요', ok:'삭제', onOk:()=>{ S.data.subs=S.data.subs.filter(x=>x.id!==id); enqueue('deleteSub',{id}); save(); render(); }}); },
   rr(t){ S.rr=t.dataset.v; render(); }, rg(t){ S.rg=t.dataset.v; render(); },
