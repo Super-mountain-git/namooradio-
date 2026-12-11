@@ -228,6 +228,45 @@ select.inp{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .monthnav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 12px}
 .monthnav .mn{display:flex;align-items:center;gap:4px}.monthnav b{font-size:19px;font-weight:800;min-width:118px;text-align:center}
 .monthnav .nb{width:36px;height:36px;border-radius:50%;border:0;background:#fff;font-size:18px;font-weight:700}
+
+.smsg{display:block;margin-top:8px;padding:9px 12px;border-radius:11px;font-size:15px;font-weight:800;letter-spacing:-.03em;width:fit-content;max-width:100%}
+.m-gray{background:var(--bg);color:var(--t2);font-weight:700}
+.m-blue{background:var(--blue-bg);color:var(--blue)}
+.m-orange{background:#fff0e0;color:#e06800}
+.m-red{background:var(--red-bg);color:var(--red)}
+.m-green{background:var(--green-bg);color:var(--green)}
+.subhome{flex-direction:column;align-items:stretch;gap:6px;padding:18px 20px 20px}
+.subhome .shead{display:flex;align-items:center;gap:12px}
+.subhome .shead b{font-size:17px;flex:1}
+.hsub{display:flex;flex-direction:column;padding:8px 0 2px;border-top:1px solid var(--bg)}
+.hsub .hn{font-size:15px;font-weight:700}.hsub .hn small{color:var(--t3);font-weight:600;margin-left:4px}
+.hsub .smsg{font-size:16px}
+.srow .smsg{font-size:15px}
+/* PC (맥북 14인치 등 넓은 화면) */
+@media (min-width:900px){
+  #app{max-width:1120px;padding-bottom:140px}
+  .top{padding:28px 40px 14px}
+  .scope-row,.subhead{padding-left:30px;padding-right:40px}
+  .wrap{padding:8px 40px}
+  .brand{font-size:24px}
+  .home{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+  .home .hr .card:first-child{margin-top:0}
+  .home .sync{grid-column:1/-1}
+  .tile{min-height:200px}
+  #itemList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  #itemList .item{margin-top:0}
+  #itemList .empty{grid-column:1/-1}
+  .pcgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+  .pcgrid .req{margin-top:0}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cta-in{max-width:1040px;justify-content:flex-end}
+  .cta-in .btn{flex:0 0 380px}
+  .cta{background:linear-gradient(to top,var(--bg) 60%,rgba(242,244,246,0))}
+  .sheet{max-width:560px;bottom:50%;border-radius:26px;transform:translateY(calc(50% + 100vh))}
+  #sheetRoot.open .sheet{transform:translateY(50%)}
+  .cal .d{min-height:90px}
+  .toast{bottom:60px}
+}
 .calc{background:var(--blue-bg);color:var(--blue);border-radius:12px;padding:12px 14px;font-weight:700;margin:-4px 0 12px}
 </style>
 </head>
@@ -454,7 +493,7 @@ function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('sh
 function header(){
   const u=S.user, n=u?unreadList().length:0;
   return `<header class="top">
-    ${(()=>{ const full = u && S.scope!=='total' && CL[S.scope] ? CL[S.scope].name : ''; return `<button class="brand ${full?'long':''}" data-act="home">${full?esc(full):'나무라듸오'}</button>`; })()}
+    ${(()=>{ const full = u && S.scope!=='total' && CL[S.scope] ? CL[S.scope].name : ''; const label = full || (u && isBoss() ? '나무라듸오 본사' : '나무라듸오'); return `<button class="brand ${full?'long':''}" data-act="home">${esc(label)}</button>`; })()}
     <div class="top-r">
       <button class="icon-btn" data-act="settings" aria-label="설정">${ICON.gear}</button>
       ${u?`<button class="icon-btn" data-act="bell" aria-label="알림">${ICON.bell}${n?'<i class="dot"></i>':''}</button>`:''}
@@ -496,23 +535,23 @@ function vHome(){
   let sub1;
   if(c==='total') sub1 = '거래처를 골라 요청해요';
   else { const draftN=Object.keys(draftOf(c)).length; sub1 = draftN?`담은 품목 <span class="em">${draftN}개</span>`:'품목을 골라 수량만 넣으면 돼요'; }
-  const recent=reqs.slice().sort(byAtDesc).slice(0,4);
-  return `<div class="wrap">
+  const recent=reqs.slice().sort(byAtDesc).slice(0,6);
+  return `<div class="wrap home"><div class="hl">
     <div class="grid2">
       <button class="tile" data-act="goRequest"><div class="ic" style="background:var(--blue-bg)">${ICON.box}</div><div><b>재고 요청</b><small>${sub1}</small></div></button>
       <button class="tile" data-act="go" data-v="check"><div class="ic" style="background:var(--green-bg)">${ICON.clip}</div><div><b>재고 요청 확인</b><small>${isBoss()?(pending?`처리할 요청 <span class="em">${pending}건</span>`:'처리할 요청 없음'):(pending?`진행 중인 요청 <span class="em">${pending}건</span>`:'진행 중인 요청 없음')}<br>${c==='total'?'모든 거래처':esc(short(c))}</small></div></button>
     </div>
-    ${isBoss()?`<button class="row-btn" data-act="go" data-v="subs"><span class="sq" style="background:var(--orange-bg)">☕</span><div class="meta"><b>원두 정기구독</b><span class="sub">${subsSummary()}</span></div>${ICON.chev}</button>
+    ${isBoss()?`${subsHomeCard()}
     ${ledgerHomeRow()}
     <div class="grid2 mt12">
       <button class="row-btn half" data-act="go" data-v="report"><span class="sq" style="background:var(--blue-bg)">📊</span><b>리포트</b></button>
       <button class="row-btn half" data-act="go" data-v="cal"><span class="sq" style="background:var(--green-bg)">📅</span><b>요청 달력</b></button>
-    </div>
+    </div></div><div class="hr">
     <div class="card"><h2>최근 재고 요청 <button class="link" data-act="go" data-v="check">전체보기</button></h2>
       ${recent.length?recent.map(reqRow).join(''):'<div class="empty sm">아직 들어온 요청이 없어요</div>'}
     </div>`:''}
     ${syncLine()}
-  </div>`;
+  </div></div>`;
 }
 function reqRow(r){
   return `<button class="list-row" data-act="openReq" data-id="${r.id}">${avatar(r.client)}<div class="meta"><b>${esc(reqTitle(r))}</b><span class="sub">${esc(short(r.client))} · ${esc(r.by)} · ${ago(r.at)}</span></div>${statusBadge(r.status)}</button>`;
@@ -636,7 +675,7 @@ function vCheck(){
   const list=by(S.chkTab);
   return subhead('재고 요청 확인','home') + `<div class="wrap">
     <div class="seg">${['요청','준비 중','완료'].map(s=>`<button class="${S.chkTab===s?'on':''}" data-act="chkTab" data-v="${s}">${s} ${by(s).length}</button>`).join('')}</div>
-    ${list.length?list.map(reqCard).join(''):`<div class="empty">${S.chkTab} 상태인 요청이 없어요</div>`}
+    ${list.length?`<div class="pcgrid">${list.map(reqCard).join('')}</div>`:`<div class="empty">${S.chkTab} 상태인 요청이 없어요</div>`}
   </div>`;
 }
 function reqCard(r){
@@ -644,7 +683,6 @@ function reqCard(r){
   return `<div class="req" role="button" tabindex="0" data-act="openReq" data-id="${r.id}">
     <div class="h">${avatar(r.client)}<div class="meta"><b>${esc(short(r.client))}</b><span class="sub">${esc(r.by)} · ${fmtDT(r.at)}</span></div>${statusBadge(r.status)}</div>
     <div class="trow"><div class="t">${esc(reqTitle(r))}</div>${r.status==='준비 중' && isBoss() ? `<button class="qbtn" data-act="quickDone" data-id="${r.id}">준비<br>완료</button>` : ''}</div>
-    <div class="prog"><span>준비한 품목</span><span>${k} / ${n}</span></div><div class="bar ${r.status==='완료'?'green':''}"><i style="width:${n?k/n*100:0}%"></i></div>
   </div>`;
 }
 function vDetail(){
@@ -723,11 +761,12 @@ function subState(s){
 }
 /* 남은 날짜 안내 문구 */
 function subMsg(st){
-  if(st.done) return {t:'오늘 발송 완료했습니다', c:'b-green'};
-  if(st.diff<0) return {t:`발송일이 ${-st.diff}일 지났습니다`, c:'b-red'};
-  if(st.diff===0) return {t:'오늘 배송해야 합니다', c:'b-red'};
-  if(st.diff===1) return {t:'내일 배송해야 합니다', c:'b-orange'};
-  return {t:`정기배송까지 ${st.diff}일 남았습니다`, c: st.diff<=5?'b-blue':'b-gray'};
+  if(st.done) return {t:'오늘 발송 완료했습니다', c:'m-green'};
+  if(st.diff<0) return {t:`발송일이 ${-st.diff}일 지났습니다. 바로 보내 주세요`, c:'m-red'};
+  if(st.diff===0) return {t:'오늘 발송일입니다. 꼭 보내 주세요', c:'m-red'};
+  if(st.diff===1) return {t:'내일 발송입니다. 잊지 마세요', c:'m-orange'};
+  if(st.diff<=5) return {t:`배송까지 ${st.diff}일 남았습니다`, c:'m-blue'};
+  return {t:`정기배송까지 ${st.diff}일 남았습니다`, c:'m-gray'};
 }
 function subPlan(s){
   if(!subReady(s)) return '발송일 미설정';
@@ -739,6 +778,14 @@ function subsSummary(){
   const x=list[0]; const late=list.filter(y=>y.st.diff<0).length;
   return `${esc(x.s.name)}님 ${subMsg(x.st).t}${late?` · <span class="em-red">지연 ${late}건</span>`:''}`;
 }
+function subsHomeCard(){
+  const list=S.data.subs.map(s=>({s,st:subState(s)})).filter(x=>!x.st.noDay && !x.st.done).sort((a,b)=>a.st.date-b.st.date);
+  const urgent=list.filter(x=>x.st.diff<=5);
+  const rows=(urgent.length?urgent:list.slice(0,1)).slice(0,4).map(({s,st})=>{ const m=subMsg(st);
+    return `<div class="hsub"><span class="hn">${esc(s.name)}님 <small>${st.date.getMonth()+1}.${st.date.getDate()} (${DOW[st.date.getDay()]})</small></span><span class="smsg ${m.c}">${m.t}</span></div>`; }).join('');
+  return `<button class="row-btn subhome" data-act="go" data-v="subs"><div class="shead"><span class="sq" style="background:var(--orange-bg)">☕</span><b>원두 정기구독</b>${urgent.length?`<span class="badge b-red">5일 이내 ${urgent.length}건</span>`:''}${ICON.chev}</div>
+    ${rows||`<div class="hsub"><span class="sub">${S.data.subs.some(s=>!subReady(s))?'발송일을 설정해 주세요':'예정된 발송이 없어요'}</span></div>`}</button>`;
+}
 function vSubs(){
   const subs=S.data.subs, cur=cycleOf(new Date());
   const doneMonth=S.data.sublog.filter(l=>String(l.doneAt).slice(0,7)===cur).length;
@@ -747,8 +794,8 @@ function vSubs(){
   const rows=states.sort((a,b)=>(a.st.noDay?1:0)-(b.st.noDay?1:0) || (a.st.date||0)-(b.st.date||0)).map(({s,st})=>{
     const m=st.noDay?null:subMsg(st);
     return `<div class="srow">
-      <button class="sl" data-act="editSub" data-id="${s.id}"><span class="av" style="background:#f2a65a">${esc(s.name.charAt(0))}</span><div class="meta"><b>${esc(s.name)}</b><span class="sub">${subPlan(s)}${s.price?` · ${won(s.price)}`:''}${s.memo?` · ${esc(s.memo)}`:''}</span>${m?`<span class="badge ${m.c}" style="margin-top:6px">${m.t}</span>`:''}</div></button>
-      ${st.noDay?`<button class="chip" data-act="editSub" data-id="${s.id}">발송일 설정</button>`:`<div class="sr"><b>${st.date.getMonth()+1}.${st.date.getDate()} (${DOW[st.date.getDay()]})</b></div><button class="chkbtn" data-act="subToggle" data-id="${s.id}" aria-label="발송 완료">${clover(st.done)}</button>`}
+      <button class="sl" data-act="editSub" data-id="${s.id}"><span class="av" style="background:#f2a65a">${esc(s.name.charAt(0))}</span><div class="meta"><b>${esc(s.name)}</b><span class="sub">${st.noDay?'':`<b style="display:inline;color:var(--t1);font-size:13px">${st.date.getMonth()+1}.${st.date.getDate()} (${DOW[st.date.getDay()]})</b> · `}${subPlan(s)}${s.price?` · ${won(s.price)}`:''}${s.memo?` · ${esc(s.memo)}`:''}</span>${m?`<span class="smsg ${m.c}">${m.t}</span>`:''}</div></button>
+      ${st.noDay?`<button class="chip" data-act="editSub" data-id="${s.id}">발송일 설정</button>`:`<button class="chkbtn" data-act="subToggle" data-id="${s.id}" aria-label="발송 완료">${clover(st.done)}</button>`}
     </div>`; }).join('');
   return subhead('원두 정기구독','home') + `<div class="wrap">
     <div class="notice"><b>${soon?`5일 안에 보낼 발송 ${soon}건`:'5일 안에 보낼 발송이 없어요'}</b><br>이번 달 발송 완료 ${doneMonth}건 · 발송하면 체크해 주세요. 하루 일찍이나 늦게 보내도 다음 발송일은 원래 일정대로 잡혀요.</div>
