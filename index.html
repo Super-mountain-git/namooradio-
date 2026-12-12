@@ -1274,6 +1274,34 @@ document.addEventListener('change', e=>{
   if(v) m[id]=v; else delete m[id];
   enqueue('savePrice',{client:k,itemId:id,itemName:ITEM[id].name,price:v}); save(); toast(`${ITEM[id].name} 단가를 저장했어요`);
 });
+/* 왼쪽 → 오른쪽으로 밀면 뒤로 가기 (모든 화면) */
+(()=>{
+  let sx=0, sy=0, on=false, dx=0, lock=null;
+  const app=()=>document.getElementById('app');
+  const canBack=()=> $('#modal.open') || $('#sheetRoot.open') || document.querySelector('.subhead .back');
+  document.addEventListener('touchstart', e=>{
+    if(e.touches.length!==1) return;
+    const t=e.target;
+    if(t.closest('.chips,input,textarea,select,.cal,.mini-step')) return;
+    sx=e.touches[0].clientX; sy=e.touches[0].clientY; dx=0; lock=null; on=!!canBack();
+  }, {passive:true});
+  document.addEventListener('touchmove', e=>{
+    if(!on) return;
+    const x=e.touches[0].clientX-sx, y=e.touches[0].clientY-sy;
+    if(lock===null && (Math.abs(x)>10 || Math.abs(y)>10)) lock = Math.abs(x)>Math.abs(y)*1.3 && x>0 ? 'h' : 'v';
+    if(lock!=='h') return;
+    dx=Math.max(0,x);
+    if(!$('#sheetRoot.open') && !$('#modal.open')){ const a=app(); a.style.transition='none'; a.style.transform=`translateX(${Math.min(dx,160)*0.6}px)`; a.style.opacity=String(1-Math.min(dx,200)/600); }
+  }, {passive:true});
+  document.addEventListener('touchend', ()=>{
+    if(!on) return; on=false;
+    const a=app(); a.style.transition='transform .2s, opacity .2s'; a.style.transform=''; a.style.opacity='';
+    if(lock!=='h' || dx<70) return;
+    if($('#modal.open')) return closeModal();
+    if($('#sheetRoot.open')) return closeSheet();
+    const b=document.querySelector('.subhead .back'); if(b) b.click();
+  });
+})();
 document.addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.id==='l_pw') doLogin(); });
 /* 체험 모드: 같은 기기 다른 탭에서 들어온 요청도 알림 */
 window.addEventListener('storage', e=>{
